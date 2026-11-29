@@ -1,0 +1,43 @@
+databases:
+  - name: deadline-zero-db
+    databaseName: deadline_zero
+    user: deadline_zero
+    plan: free
+
+services:
+  - type: keyvalue
+    name: deadline-zero-redis
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+
+  - type: web
+    name: deadline-zero-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: ./apps/api
+    plan: free
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: APP_NAME
+        value: DEADLINE ZERO API
+      - key: ENVIRONMENT
+        value: production
+      - key: API_V1_PREFIX
+        value: /api/v1
+      - key: DATABASE_URL
+        fromDatabase:
+          name: deadline-zero-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: deadline-zero-redis
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
+      - key: STORAGE_DIR
+        value: /app/storage
+      - key: CORS_ORIGINS
+        sync: false
