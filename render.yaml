@@ -9,6 +9,7 @@ services:
     name: deadline-zero-redis
     plan: free
     maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
 
   - type: web
     name: deadline-zero-api
