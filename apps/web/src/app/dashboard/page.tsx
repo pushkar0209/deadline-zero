@@ -123,22 +123,34 @@ export default function StudentDashboardPage() {
 
       <div className="stats-grid mb-6">
         <div className="stat-card">
-          <div className="stat-top">Matching Opportunities</div>
+          <div className="stat-top">
+            <span>Matching Opportunities</span>
+            <span className="stat-icon purple">★</span>
+          </div>
           <div className="stat-number">{data?.metrics.matching_opportunities ?? 0}</div>
           <div className="stat-foot">Personalized from your profile</div>
         </div>
         <div className="stat-card">
-          <div className="stat-top">New This Week</div>
+          <div className="stat-top">
+            <span>New This Week</span>
+            <span className="stat-icon green">✦</span>
+          </div>
           <div className="stat-number">{data?.metrics.new_opportunities ?? 0}</div>
           <div className="stat-foot">{data?.metrics.saved_opportunities ?? 0} saved</div>
         </div>
         <div className="stat-card">
-          <div className="stat-top">Applications Submitted</div>
+          <div className="stat-top">
+            <span>Applications Submitted</span>
+            <span className="stat-icon blue">↗</span>
+          </div>
           <div className="stat-number">{data?.metrics.applications_submitted ?? 0}</div>
           <div className="stat-foot">{data?.metrics.completed_certifications ?? 0} certifications</div>
         </div>
         <div className="stat-card">
-          <div className="stat-top">Upcoming Deadlines</div>
+          <div className="stat-top">
+            <span>Upcoming Deadlines</span>
+            <span className="stat-icon amber">⏱</span>
+          </div>
           <div className="stat-number">{data?.metrics.upcoming_deadlines ?? 0}</div>
           <div className="stat-foot">Profile {data?.profile_completeness ?? 0}% complete</div>
         </div>
@@ -148,12 +160,22 @@ export default function StudentDashboardPage() {
         <div className="stat-card space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold">Recommended for You</h2>
-            <Link href="/opportunities" className="text-xs text-[var(--purple)]">
-              Explore all
+            <Link href="/opportunities" className="text-xs font-semibold text-[var(--purple)]">
+              Explore all →
             </Link>
           </div>
           {recommended.length === 0 ? (
-            <p className="text-xs text-[var(--muted)]">No recommended opportunities yet.</p>
+            <div className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface-alt)] p-4 text-xs text-[var(--muted)] space-y-2.5">
+              <p>No recommended opportunities matched yet.</p>
+              <div className="flex flex-wrap gap-2">
+                <Link href="/opportunities" className="outline-button">
+                  Browse Opportunities
+                </Link>
+                <Link href="/profile" className="outline-button">
+                  Update Skills
+                </Link>
+              </div>
+            </div>
           ) : (
             recommended.map((item) => (
               <Link

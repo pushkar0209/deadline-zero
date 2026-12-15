@@ -33,7 +33,7 @@ export default function LoginPage() {
       if (result.memberships[0]) {
         setStoredOrgId(result.memberships[0].organization_id);
       }
-      router.push("/");
+      router.push("/dashboard");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to sign in");
     } finally {
@@ -82,40 +82,42 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-6 bg-[#f7f8fb]">
-      <div className="w-full max-w-md bg-white border border-[#e8ebf1] rounded-xl p-7 shadow-xs">
+    <main className="min-h-screen flex items-center justify-center p-6 bg-[radial-gradient(ellipse_at_top,rgba(99,91,255,0.14),transparent_55%),var(--paper)]">
+      <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-8 shadow-[var(--shadow-md)]">
         <div className="flex items-center gap-3 mb-6">
           <div className="brand-mark">
-            DZ<span>.</span>
+            D<span>Z</span>
           </div>
           <div>
-            <strong className="block text-sm tracking-wider text-[#18233b]">DEADLINE ZERO</strong>
-            <small className="text-[10px] tracking-widest text-[#98a1b2]">
-              PROCUREMENT INTELLIGENCE
+            <strong className="block text-sm font-extrabold tracking-wider text-[var(--ink)]">
+              DEADLINE ZERO
+            </strong>
+            <small className="text-[9.5px] font-bold tracking-widest text-[var(--muted)]">
+              STUDENT CAREER INTELLIGENCE
             </small>
           </div>
         </div>
 
-        <h1 className="text-xl font-bold text-[#1b2943] mb-1">
+        <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink)] mb-1">
           {mode === "login"
-            ? "Sign in to your workspace"
+            ? "Welcome back"
             : mode === "reset_request"
               ? "Reset your password"
               : "Set a new password"}
         </h1>
-        <p className="text-xs text-[#748097] mb-6">
+        <p className="text-xs leading-relaxed text-[var(--muted)] mb-6">
           {mode === "login"
-            ? "Access your organization's Company DNA, tender assessments, and team."
+            ? "Sign in to access your opportunity matches, deadline calendar, and AI career assistant."
             : "Recover access securely using a single-use password reset token."}
         </p>
 
         {error && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
             {error}
           </div>
         )}
         {notice && (
-          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
             {notice}
           </div>
         )}
@@ -123,8 +125,8 @@ export default function LoginPage() {
         {mode === "login" && (
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-[#39445a] mb-1" htmlFor="email">
-                Work email
+              <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5" htmlFor="email">
+                Email address
               </label>
               <input
                 id="email"
@@ -132,8 +134,8 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="founder@company.in"
-                className="w-full h-10 px-3 rounded-lg border border-[#e8ebf1] text-xs focus:outline-none focus:border-[#6558d3]"
+                placeholder="aarav@college.edu.in"
+                className="w-full h-10 px-3.5 rounded-xl border border-[var(--line)] text-xs focus:outline-none focus:border-[var(--purple)]"
               />
             </div>
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { registerUser, setStoredOrgId, setStoredToken } from "@/lib/api";
 
 export default function SignupPage() {
@@ -29,7 +30,7 @@ export default function SignupPage() {
       if (result.memberships[0]) {
         setStoredOrgId(result.memberships[0].organization_id);
       }
-      router.push("/team");
+      router.push("/onboarding");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to register");
     } finally {
@@ -38,34 +39,44 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-6 bg-[#f7f8fb]">
-      <div className="w-full max-w-md bg-white border border-[#e8ebf1] rounded-xl p-7 shadow-xs">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="brand-mark">
-            DZ<span>.</span>
+    <main className="min-h-screen flex items-center justify-center p-6 bg-[radial-gradient(ellipse_at_top,rgba(99,91,255,0.14),transparent_55%),var(--paper)]">
+      <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-8 shadow-[var(--shadow-md)]">
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <div className="brand-mark">
+              D<span>Z</span>
+            </div>
+            <div>
+              <strong className="block text-sm font-extrabold tracking-wider text-[var(--ink)]">
+                DEADLINE ZERO
+              </strong>
+              <small className="text-[9.5px] font-bold tracking-widest text-[var(--muted)]">
+                STUDENT OPPORTUNITY INTELLIGENCE
+              </small>
+            </div>
           </div>
-          <div>
-            <strong className="block text-sm tracking-wider text-[#18233b]">DEADLINE ZERO</strong>
-            <small className="text-[10px] tracking-widest text-[#98a1b2]">
-              HYDERABAD PILOT · B2B SAAS
-            </small>
-          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(99,91,255,0.1)] px-2.5 py-1 text-[10px] font-bold text-[var(--purple)]">
+            <Sparkles size={11} /> Free
+          </span>
         </div>
 
-        <h1 className="text-xl font-bold text-[#1b2943] mb-1">Create your account</h1>
-        <p className="text-xs text-[#748097] mb-6">
-          Start with your company workspace to manage Company DNA and tender eligibility.
+        <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink)] mb-1">
+          Create your student account
+        </h1>
+        <p className="text-xs leading-relaxed text-[var(--muted)] mb-6">
+          Build your academic profile to get personalized internship, hackathon, scholarship, and
+          job matches.
         </p>
 
         {error && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-[#39445a] mb-1" htmlFor="fullName">
+            <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5" htmlFor="fullName">
               Full name
             </label>
             <input
@@ -75,14 +86,14 @@ export default function SignupPage() {
               minLength={2}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Priya Sharma"
-              className="w-full h-10 px-3 rounded-lg border border-[#e8ebf1] text-xs focus:outline-none focus:border-[#6558d3]"
+              placeholder="Aarav Sharma"
+              className="w-full h-10 px-3.5 rounded-xl border border-[var(--line)] text-xs focus:outline-none focus:border-[var(--purple)]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#39445a] mb-1" htmlFor="email">
-              Work email
+            <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5" htmlFor="email">
+              Student email
             </label>
             <input
               id="email"
@@ -90,27 +101,27 @@ export default function SignupPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="priya@acme-it.in"
-              className="w-full h-10 px-3 rounded-lg border border-[#e8ebf1] text-xs focus:outline-none focus:border-[#6558d3]"
+              placeholder="aarav@college.edu.in"
+              className="w-full h-10 px-3.5 rounded-xl border border-[var(--line)] text-xs focus:outline-none focus:border-[var(--purple)]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#39445a] mb-1" htmlFor="orgName">
-              Organization name
+            <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5" htmlFor="orgName">
+              College or workspace (optional)
             </label>
             <input
               id="orgName"
               type="text"
               value={organizationName}
               onChange={(e) => setOrganizationName(e.target.value)}
-              placeholder="Acme Technologies Pvt Ltd"
-              className="w-full h-10 px-3 rounded-lg border border-[#e8ebf1] text-xs focus:outline-none focus:border-[#6558d3]"
+              placeholder="IIIT Hyderabad"
+              className="w-full h-10 px-3.5 rounded-xl border border-[var(--line)] text-xs focus:outline-none focus:border-[var(--purple)]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#39445a] mb-1" htmlFor="password">
+            <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5" htmlFor="password">
               Password (min 8 characters)
             </label>
             <input
@@ -121,24 +132,25 @@ export default function SignupPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Create a strong password"
-              className="w-full h-10 px-3 rounded-lg border border-[#e8ebf1] text-xs focus:outline-none focus:border-[#6558d3]"
+              className="w-full h-10 px-3.5 rounded-xl border border-[var(--line)] text-xs focus:outline-none focus:border-[var(--purple)]"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="primary-button w-full justify-center cursor-pointer disabled:opacity-60"
+            className="primary-button w-full h-11 justify-center cursor-pointer disabled:opacity-60"
           >
-            {submitting ? "Creating workspace..." : "Create account"}
+            {submitting ? "Creating account..." : "Create account & start onboarding"}
+            {!submitting && <ArrowRight size={14} />}
           </button>
         </form>
 
-        <div className="mt-5 pt-4 border-t border-[#e8ebf1] flex items-center justify-between text-xs text-[#748097]">
-          <Link href="/" className="hover:text-[#18233b]">
-            Back to overview
+        <div className="mt-6 pt-4 border-t border-[var(--line)] flex items-center justify-between text-xs text-[var(--muted)]">
+          <Link href="/" className="hover:text-[var(--ink)]">
+            Back to home
           </Link>
-          <Link href="/login" className="font-semibold text-[#6558d3] hover:underline">
+          <Link href="/login" className="font-semibold text-[var(--purple)] hover:underline">
             Already have an account? Sign in
           </Link>
         </div>

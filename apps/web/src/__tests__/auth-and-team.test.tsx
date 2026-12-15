@@ -57,14 +57,14 @@ describe("Auth & Team Pages", () => {
       .mockResolvedValue({ message: "Password updated successfully" });
 
     render(<LoginPage />);
-    await user.type(screen.getByLabelText("Work email"), "founder@acme.in");
+    await user.type(screen.getByLabelText("Email address"), "founder@acme.in");
     await user.type(screen.getByLabelText("Password"), "Secret123!");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
     await waitFor(() =>
       expect(loginSpy).toHaveBeenCalledWith({ email: "founder@acme.in", password: "Secret123!" }),
     );
-    expect(pushMock).toHaveBeenCalledWith("/");
+    expect(pushMock).toHaveBeenCalledWith("/dashboard");
 
     // Switch to forgot password (email is pre-filled from login state)
     await user.click(screen.getByRole("button", { name: "Forgot password?" }));
@@ -105,10 +105,10 @@ describe("Auth & Team Pages", () => {
 
     render(<SignupPage />);
     await user.type(screen.getByLabelText("Full name"), "New Founder");
-    await user.type(screen.getByLabelText("Work email"), "new@acme.in");
-    await user.type(screen.getByLabelText("Organization name"), "Acme Pvt Ltd");
+    await user.type(screen.getByLabelText("Student email"), "new@acme.in");
+    await user.type(screen.getByLabelText("College or workspace (optional)"), "Acme Pvt Ltd");
     await user.type(screen.getByLabelText("Password (min 8 characters)"), "StrongPass!2026");
-    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await user.click(screen.getByRole("button", { name: /Create account/i }));
 
     await waitFor(() =>
       expect(regSpy).toHaveBeenCalledWith({
@@ -118,7 +118,7 @@ describe("Auth & Team Pages", () => {
         password: "StrongPass!2026",
       }),
     );
-    expect(pushMock).toHaveBeenCalledWith("/team");
+    expect(pushMock).toHaveBeenCalledWith("/onboarding");
   });
 
   it("coordinates organization settings, invitations, member removal, and audit logs on TeamPage", async () => {
