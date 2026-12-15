@@ -15,9 +15,11 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { ApiStatusPill } from "@/components/api-status-pill";
 import { getStoredToken } from "@/lib/api";
+
+const emptySubscribe = () => () => {};
 
 const FEATURES = [
   {
@@ -74,8 +76,10 @@ const DEGREES = [
 ];
 
 export default function Home() {
-  const [signedIn] = useState(() =>
-    typeof window !== "undefined" ? Boolean(getStoredToken()) : false
+  const signedIn = useSyncExternalStore(
+    emptySubscribe,
+    () => Boolean(getStoredToken()),
+    () => false,
   );
 
   return (
