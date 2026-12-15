@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { StudentShell } from "@/components/student-shell";
 import {
   AdminAnalyticsData,
+  adminBootstrapDefaultSources,
   adminCreateOpportunity,
   adminCreateSource,
   adminExpireOpportunities,
@@ -223,19 +224,36 @@ export default function AdminDashboardPage() {
               Add official RSS, JSON Feed, or Schema.org HTML sources and sync them on demand.
             </p>
           </div>
-          <button
-            type="button"
-            className="outline-button"
-            onClick={async () => {
-              const token = getStoredToken();
-              if (!token) return;
-              const res = await adminExpireOpportunities(token);
-              setNotice(`Expired ${res.expired_count} past-deadline opportunity record(s).`);
-              setOpps(await discoverStudentOpportunities(token, { include_expired: true, limit: 50 }));
-            }}
-          >
-            Expire Past Deadlines
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="primary-button"
+              onClick={async () => {
+                const token = getStoredToken();
+                if (!token) return;
+                const res = await adminBootstrapDefaultSources(token);
+                setNotice(`Synced ${res.sources_count} official feed(s).`);
+                setSources(await adminListSources(token));
+                setRuns(await adminListIngestionRuns(token));
+                setOpps(await discoverStudentOpportunities(token, { include_expired: true, limit: 50 }));
+              }}
+            >
+              Bootstrap &amp; Sync Public Feeds
+            </button>
+            <button
+              type="button"
+              className="outline-button"
+              onClick={async () => {
+                const token = getStoredToken();
+                if (!token) return;
+                const res = await adminExpireOpportunities(token);
+                setNotice(`Expired ${res.expired_count} past-deadline opportunity record(s).`);
+                setOpps(await discoverStudentOpportunities(token, { include_expired: true, limit: 50 }));
+              }}
+            >
+              Expire Past Deadlines
+            </button>
+          </div>
         </div>
 
         <form

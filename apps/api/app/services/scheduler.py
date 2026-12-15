@@ -9,7 +9,11 @@ from app.core.config import settings
 from app.db.session import AsyncSessionLocal
 from app.models.student_platform import OpportunitySource
 from app.services.notification_engine import run_smart_deadline_reminders
-from app.services.opportunity_ingestion import expire_past_opportunities, sync_opportunity_source
+from app.services.opportunity_ingestion import (
+    expire_past_opportunities,
+    seed_default_official_sources,
+    sync_opportunity_source,
+)
 
 logger = logging.getLogger("deadline_zero.scheduler")
 
@@ -27,6 +31,7 @@ async def run_due_source_syncs() -> int:
     synced = 0
     now = datetime.now(UTC)
     async with AsyncSessionLocal() as db:
+        await seed_default_official_sources(db)
         sources = (
             await db.execute(
                 select(OpportunitySource).where(OpportunitySource.is_active.is_(True))
