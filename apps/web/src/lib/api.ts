@@ -1224,3 +1224,492 @@ export async function downloadAuthorizedFile(
   anchor.remove();
   window.URL.revokeObjectURL(url);
 }
+
+export interface StudentProfileData {
+  id: string;
+  user_id: string;
+  headline: string | null;
+  bio: string | null;
+  current_location: string | null;
+  preferred_locations: string[];
+  github_url: string | null;
+  linkedin_url: string | null;
+  portfolio_url: string | null;
+  onboarding_completed: boolean;
+  completeness_score: number;
+  updated_at: string;
+}
+
+export interface AcademicProfileData {
+  id: string;
+  user_id: string;
+  college_name: string | null;
+  university: string | null;
+  degree: string | null;
+  branch: string | null;
+  current_year: number | null;
+  current_semester: number | null;
+  graduation_year: number | null;
+  cgpa_or_percentage: number | null;
+  grading_scale: string;
+  active_backlogs: number;
+  updated_at: string;
+}
+
+export interface StudentSkillData {
+  id: string;
+  name: string;
+  category: string;
+  proficiency: string;
+  years_experience: number | null;
+  created_at: string;
+}
+
+export interface CareerPreferenceData {
+  id: string;
+  user_id: string;
+  interests: string[];
+  preferred_opportunity_types: string[];
+  preferred_work_modes: string[];
+  min_stipend_inr: number | null;
+  open_to_relocation: boolean;
+  notification_daily_digest: boolean;
+  notification_weekly_summary: boolean;
+  deadline_alert_days: number;
+  updated_at: string;
+}
+
+export interface StudentDocumentData {
+  id: string;
+  doc_type: string;
+  title: string;
+  original_filename: string | null;
+  file_hash: string | null;
+  file_size_bytes: number | null;
+  content_type: string | null;
+  external_url: string | null;
+  is_primary: boolean;
+  created_at: string;
+}
+
+export interface StudentFullProfileResponse {
+  user_id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  completeness_score: number;
+  missing_sections: string[];
+  profile: StudentProfileData;
+  academic: AcademicProfileData;
+  preferences: CareerPreferenceData;
+  skills: StudentSkillData[];
+  documents: StudentDocumentData[];
+}
+
+export async function fetchStudentProfile(token: string): Promise<StudentFullProfileResponse> {
+  return apiRequest<StudentFullProfileResponse>("/student/profile", { method: "GET", token });
+}
+
+export async function updateStudentProfile(
+  token: string,
+  payload: Partial<StudentProfileData>,
+): Promise<StudentFullProfileResponse> {
+  return apiRequest<StudentFullProfileResponse>("/student/profile", {
+    method: "PUT",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAcademicProfile(
+  token: string,
+  payload: Partial<AcademicProfileData>,
+): Promise<StudentFullProfileResponse> {
+  return apiRequest<StudentFullProfileResponse>("/student/academic", {
+    method: "PUT",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCareerPreferences(
+  token: string,
+  payload: Partial<CareerPreferenceData>,
+): Promise<StudentFullProfileResponse> {
+  return apiRequest<StudentFullProfileResponse>("/student/preferences", {
+    method: "PUT",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function submitStudentOnboarding(
+  token: string,
+  payload: {
+    profile: Partial<StudentProfileData>;
+    academic: Partial<AcademicProfileData>;
+    preferences: Partial<CareerPreferenceData>;
+    skills: Array<{ name: string; category: string; proficiency: string }>;
+  },
+): Promise<StudentFullProfileResponse> {
+  return apiRequest<StudentFullProfileResponse>("/student/onboarding", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function addStudentSkill(
+  token: string,
+  payload: { name: string; category: string; proficiency?: string },
+): Promise<StudentSkillData> {
+  return apiRequest<StudentSkillData>("/student/skills", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteStudentSkill(token: string, skillId: string): Promise<void> {
+  await apiRequest<void>(`/student/skills/${skillId}`, { method: "DELETE", token });
+}
+
+export async function uploadStudentDocument(
+  token: string,
+  formData: FormData,
+): Promise<StudentDocumentData> {
+  const response = await fetch(`${getApiBaseUrl()}/student/documents`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ detail: `Upload failed (${response.status})` }));
+    throw new Error(err.detail || `Upload failed (${response.status})`);
+  }
+  return (await response.json()) as StudentDocumentData;
+}
+
+export async function deleteStudentDocument(token: string, docId: string): Promise<void> {
+  await apiRequest<void>(`/student/documents/${docId}`, { method: "DELETE", token });
+}
+
+export interface OpportunityCategoryItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+}
+
+export interface StudentOpportunityItem {
+  id: string;
+  external_reference: string;
+  title: string;
+  category: string;
+  issuing_authority: string;
+  location: string | null;
+  state: string | null;
+  work_mode: string;
+  original_url: string;
+  official_apply_url: string | null;
+  application_open_at: string | null;
+  published_at: string | null;
+  submission_deadline: string | null;
+  last_checked_at: string;
+  stipend_min_inr: string | null;
+  stipend_max_inr: string | null;
+  prize_amount_inr: string | null;
+  registration_fee_inr: string | null;
+  tender_status: string;
+  verification_status: string;
+  is_open_to_all: boolean;
+  popularity_count: number;
+  summary: string | null;
+  skills: Array<{ skill_name: string; is_mandatory: boolean }>;
+  eligibility: {
+    eligible_degrees: string[];
+    eligible_branches: string[];
+    eligible_years: number[];
+    eligible_graduation_years: number[];
+    eligible_universities: string[];
+    eligible_colleges: string[];
+    min_cgpa: number | null;
+    max_active_backlogs: number | null;
+    experience_required: string | null;
+    eligibility_notes: string | null;
+  } | null;
+  is_saved: boolean;
+  created_at: string;
+}
+
+export async function fetchOpportunityCategories(): Promise<OpportunityCategoryItem[]> {
+  return apiRequest<OpportunityCategoryItem[]>("/opportunities/categories", { method: "GET" });
+}
+
+export async function discoverStudentOpportunities(
+  token: string,
+  params: Record<string, string | number | boolean | undefined>,
+): Promise<StudentOpportunityItem[]> {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== "" && v !== false) {
+      query.set(k, String(v));
+    }
+  });
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiRequest<StudentOpportunityItem[]>(`/opportunities${suffix}`, { method: "GET", token });
+}
+
+export async function fetchOpportunityDetail(
+  token: string,
+  id: string,
+): Promise<StudentOpportunityItem> {
+  return apiRequest<StudentOpportunityItem>(`/opportunities/${id}`, { method: "GET", token });
+}
+
+export async function toggleSaveOpportunity(
+  token: string,
+  id: string,
+  currentlySaved: boolean,
+): Promise<void> {
+  await apiRequest<unknown>(`/opportunities/${id}/save`, {
+    method: currentlySaved ? "DELETE" : "POST",
+    token,
+  });
+}
+
+export interface OpportunityMatchEvaluation {
+  opportunity_id: string;
+  match_score: number;
+  eligibility_status: "eligible" | "likely_eligible" | "not_eligible" | "needs_verification";
+  satisfied_requirements: string[];
+  missing_skills: string[];
+  missing_documents: string[];
+  eligibility_concerns: string[];
+  recommended_steps: string[];
+  advisory_note: string;
+}
+
+export interface RecommendedOpportunityItem extends Omit<OpportunityMatchEvaluation, "opportunity_id" | "advisory_note"> {
+  opportunity: StudentOpportunityItem;
+}
+
+export async function evaluateOpportunityMatch(
+  token: string,
+  opportunityId: string,
+): Promise<OpportunityMatchEvaluation> {
+  return apiRequest<OpportunityMatchEvaluation>(`/opportunities/${opportunityId}/match`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function fetchRecommendedOpportunities(
+  token: string,
+): Promise<RecommendedOpportunityItem[]> {
+  return apiRequest<RecommendedOpportunityItem[]>("/opportunities/recommended", {
+    method: "GET",
+    token,
+  });
+}
+
+export interface StudentApplicationItem {
+  id: string;
+  opportunity_id: string | null;
+  resume_document_id: string | null;
+  title: string;
+  organization_name: string;
+  application_url: string | null;
+  status: string;
+  deadline_at: string | null;
+  applied_at: string | null;
+  follow_up_at: string | null;
+  interview_details: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeadlineCalendarEvent {
+  id: string;
+  source_type: string;
+  title: string;
+  organization: string;
+  status: string;
+  deadline_at: string | null;
+  url: string | null;
+}
+
+export interface StudentTeamItem {
+  id: string;
+  name: string;
+  leader_user_id: string;
+  opportunity_id: string | null;
+  project_idea: string | null;
+  max_members: number;
+  status: string;
+  members: Array<{ user_id: string; full_name: string; email: string; role: string }>;
+}
+
+export async function fetchStudentApplications(token: string): Promise<StudentApplicationItem[]> {
+  return apiRequest<StudentApplicationItem[]>("/student/applications", { method: "GET", token });
+}
+
+export async function createStudentApplication(
+  token: string,
+  payload: {
+    title: string;
+    organization_name: string;
+    application_url?: string | null;
+    status?: string;
+    deadline_at?: string | null;
+    notes?: string | null;
+    opportunity_id?: string | null;
+  },
+): Promise<StudentApplicationItem> {
+  return apiRequest<StudentApplicationItem>("/student/applications", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateStudentApplication(
+  token: string,
+  id: string,
+  payload: { status?: string; notes?: string | null; interview_details?: string | null },
+): Promise<StudentApplicationItem> {
+  return apiRequest<StudentApplicationItem>(`/student/applications/${id}`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteStudentApplication(token: string, id: string): Promise<void> {
+  await apiRequest<void>(`/student/applications/${id}`, { method: "DELETE", token });
+}
+
+export async function fetchDeadlineCalendar(token: string): Promise<DeadlineCalendarEvent[]> {
+  return apiRequest<DeadlineCalendarEvent[]>("/student/calendar", { method: "GET", token });
+}
+
+export async function generateDeadlineReminders(
+  token: string,
+): Promise<{ reminders_created: number }> {
+  return apiRequest<{ reminders_created: number }>("/student/notifications/generate-reminders", {
+    method: "POST",
+    token,
+  });
+}
+
+export async function fetchStudentTeams(token: string): Promise<StudentTeamItem[]> {
+  return apiRequest<StudentTeamItem[]>("/student/teams", { method: "GET", token });
+}
+
+export async function createStudentTeam(
+  token: string,
+  payload: { name: string; project_idea?: string; max_members?: number },
+): Promise<StudentTeamItem> {
+  return apiRequest<StudentTeamItem>("/student/teams", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function addStudentTeamMember(
+  token: string,
+  teamId: string,
+  payload: { email: string; role?: string },
+): Promise<void> {
+  await apiRequest<unknown>(`/student/teams/${teamId}/members`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface ResumeAnalysisResult {
+  id: string;
+  target_opportunity_id?: string | null;
+  completeness_score: number;
+  extracted_skills: string[];
+  extracted_education?: string[];
+  extracted_projects?: string[];
+  extracted_experience?: string[];
+  extracted_certifications?: string[];
+  ats_feedback: string[];
+  missing_keywords: string[];
+  improvement_checklist: string[];
+  created_at: string;
+}
+
+export interface AssistantReply {
+  conversation_id: string;
+  answer: string;
+  source_links: Array<{ title: string; url: string }>;
+  messages: Array<{ role: string; content: string; source_links?: Array<{ title: string; url: string }> }>;
+}
+
+export async function analyzeStudentResume(
+  token: string,
+  formData: FormData,
+): Promise<ResumeAnalysisResult> {
+  const response = await fetch(`${getApiBaseUrl()}/student/resume/analyze`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ detail: `Analysis failed (${response.status})` }));
+    throw new Error(err.detail || `Analysis failed (${response.status})`);
+  }
+  return (await response.json()) as ResumeAnalysisResult;
+}
+
+export async function askCareerAssistant(
+  token: string,
+  payload: { question: string; conversation_id?: string | null },
+): Promise<AssistantReply> {
+  return apiRequest<AssistantReply>("/student/assistant/ask", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface AdminAnalyticsData {
+  total_students: number;
+  total_opportunities: number;
+  verified_opportunities: number;
+  total_applications: number;
+  total_resume_analyses: number;
+}
+
+export async function fetchAdminAnalytics(token: string): Promise<AdminAnalyticsData> {
+  return apiRequest<AdminAnalyticsData>("/admin/analytics", { method: "GET", token });
+}
+
+export async function adminCreateOpportunity(
+  token: string,
+  payload: Record<string, unknown>,
+): Promise<unknown> {
+  return apiRequest<unknown>("/admin/opportunities", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function adminUpdateOpportunityStatus(
+  token: string,
+  id: string,
+  verificationStatus: string,
+): Promise<unknown> {
+  return apiRequest<unknown>(`/admin/opportunities/${id}`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify({ verification_status: verificationStatus }),
+  });
+}

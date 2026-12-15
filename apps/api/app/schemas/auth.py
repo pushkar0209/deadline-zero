@@ -29,6 +29,8 @@ class UserSummary(BaseModel):
     id: uuid.UUID
     email: EmailStr
     full_name: str
+    role: str = "student"
+    is_verified: bool = False
     is_active: bool
     created_at: datetime
 

@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DEADLINE ZERO — Bid readiness, without the guesswork",
-  description: "Find. Qualify. Prepare. Pursue. AI-powered procurement intelligence for India's IT companies.",
+  title: "DEADLINE ZERO — Never Miss an Opportunity. Never Miss a Deadline.",
+  description:
+    "AI-powered Student Opportunity & Career Intelligence Platform for internships, jobs, hackathons, scholarships, and deadline management.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -14,7 +14,8 @@ from app.core.security import (
     verify_password,
 )
 from app.db.session import get_db_session
-from app.models.user import PasswordResetToken, User
+from app.models.student import AcademicProfile, CareerPreference, StudentProfile
+from app.models.user import PasswordResetToken, User, UserRole
 from app.schemas.auth import (
     AuthTokenResponse,
     LoginRequest,
@@ -47,9 +48,14 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db_s
         email=normalized_email,
         full_name=payload.full_name.strip(),
         password_hash=hash_password(payload.password),
+        role=UserRole.STUDENT.value,
     )
     db.add(user)
     await db.flush()
+
+    db.add(StudentProfile(user_id=user.id))
+    db.add(AcademicProfile(user_id=user.id))
+    db.add(CareerPreference(user_id=user.id))
 
     await record_audit_log(
         db,

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import decode_access_token
 from app.db.session import get_db_session
 from app.models.organization import Organization, OrganizationMember, OrganizationRole
-from app.models.user import User
+from app.models.user import AdminUser, User, UserRole
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -84,3 +84,21 @@ def require_org_roles(*allowed_roles: OrganizationRole) -> Callable[..., Organiz
         return membership
 
     return _role_guard
+
+
+async def require_admin(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+) -> User:
+    """Enforce platform administrator access via User.role or AdminUser record."""
+    if current_user.role == UserRole.ADMIN.value:
+        return current_user
+    admin_row = (
+        await db.execute(select(AdminUser).where(AdminUser.user_id == current_user.id))
+    ).scalar_one_or_none()
+    if admin_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Platform administrator access required",
+        )
+    return current_user
