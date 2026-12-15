@@ -1713,3 +1713,69 @@ export async function adminUpdateOpportunityStatus(
     body: JSON.stringify({ verification_status: verificationStatus }),
   });
 }
+
+export interface OpportunitySourceItem {
+  id: string;
+  name: string;
+  source_type: string;
+  base_url: string;
+  feed_url: string | null;
+  is_official: boolean;
+  is_active: boolean;
+  robots_checked: boolean;
+  last_synced_at: string | null;
+  last_sync_status: string | null;
+  last_error: string | null;
+}
+
+export interface IngestionRunItem {
+  id: string;
+  source_id: string;
+  status: string;
+  fetched_count: number;
+  created_count: number;
+  updated_count: number;
+  expired_count: number;
+  error_message: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export async function adminListSources(token: string): Promise<OpportunitySourceItem[]> {
+  return apiRequest<OpportunitySourceItem[]>("/admin/sources", { method: "GET", token });
+}
+
+export async function adminCreateSource(
+  token: string,
+  payload: {
+    name: string;
+    source_type: string;
+    base_url: string;
+    feed_url?: string | null;
+    is_official?: boolean;
+  },
+): Promise<{ id: string; name: string }> {
+  return apiRequest<{ id: string; name: string }>("/admin/sources", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function adminSyncSource(token: string, sourceId: string): Promise<IngestionRunItem> {
+  return apiRequest<IngestionRunItem>(`/admin/sources/${sourceId}/sync`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function adminListIngestionRuns(token: string): Promise<IngestionRunItem[]> {
+  return apiRequest<IngestionRunItem[]>("/admin/ingestion-runs", { method: "GET", token });
+}
+
+export async function adminExpireOpportunities(token: string): Promise<{ expired_count: number }> {
+  return apiRequest<{ expired_count: number }>("/admin/expire-opportunities", {
+    method: "POST",
+    token,
+  });
+}

@@ -11,6 +11,7 @@ from app.db.session import get_db_session
 from app.models.audit import AuditLog
 from app.models.radar import Opportunity, OpportunityStatus, OpportunityVerificationStatus
 from app.models.student_platform import (
+    IngestionRun,
     OpportunityEligibility,
     OpportunitySkill,
     OpportunitySource,
@@ -20,6 +21,7 @@ from app.models.student_platform import (
 from app.models.user import User, UserRole
 from app.schemas.opportunities import OpportunityCreateRequest
 from app.services.audit import record_audit_log
+from app.services.opportunity_ingestion import expire_past_opportunities, sync_opportunity_source
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -211,12 +213,86 @@ async def admin_list_sources(
             "name": s.name,
             "source_type": s.source_type,
             "base_url": s.base_url,
+            "feed_url": s.feed_url,
             "is_official": s.is_official,
             "is_active": s.is_active,
             "robots_checked": s.robots_checked,
+            "last_synced_at": s.last_synced_at.isoformat() if s.last_synced_at else None,
+            "last_sync_status": s.last_sync_status,
+            "last_error": s.last_error,
         }
         for s in rows
     ]
+
+
+@router.post("/sources/{source_id}/sync")
+async def admin_sync_source(
+    source_id: uuid.UUID,
+    admin_user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    source = (
+        await db.execute(select(OpportunitySource).where(OpportunitySource.id == source_id))
+    ).scalar_one_or_none()
+    if source is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source not found")
+
+    run = await sync_opportunity_source(db, source, actor_user_id=admin_user.id)
+    return {
+        "id": str(run.id),
+        "source_id": str(run.source_id),
+        "status": run.status,
+        "fetched_count": run.fetched_count,
+        "created_count": run.created_count,
+        "updated_count": run.updated_count,
+        "expired_count": run.expired_count,
+        "error_message": run.error_message,
+        "started_at": run.started_at.isoformat(),
+        "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+    }
+
+
+@router.get("/ingestion-runs")
+async def admin_list_ingestion_runs(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> list[dict]:
+    rows = (
+        await db.execute(select(IngestionRun).order_by(IngestionRun.started_at.desc()).limit(30))
+    ).scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "source_id": str(r.source_id),
+            "status": r.status,
+            "fetched_count": r.fetched_count,
+            "created_count": r.created_count,
+            "updated_count": r.updated_count,
+            "expired_count": r.expired_count,
+            "error_message": r.error_message,
+            "started_at": r.started_at.isoformat(),
+            "finished_at": r.finished_at.isoformat() if r.finished_at else None,
+        }
+        for r in rows
+    ]
+
+
+@router.post("/expire-opportunities")
+async def admin_expire_opportunities(
+    admin_user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    expired_count = await expire_past_opportunities(db)
+    await record_audit_log(
+        db,
+        action="admin.opportunities_expired",
+        actor_user_id=admin_user.id,
+        target_type="opportunity",
+        target_id="bulk",
+        details={"expired_count": expired_count},
+    )
+    await db.commit()
+    return {"expired_count": expired_count}
 
 
 @router.post("/sources", status_code=status.HTTP_201_CREATED)

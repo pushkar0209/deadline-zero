@@ -1,4 +1,7 @@
+import asyncio
+import contextlib
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +23,8 @@ from app.api.routes.student import router as student_router
 from app.api.routes.tenders import router as tenders_router
 from app.api.routes.vault import router as vault_router
 from app.core.config import settings
+from app.services.redis_client import check_rate_limit
+from app.services.scheduler import scheduler_loop
 
 logging.basicConfig(
     level=logging.INFO if settings.environment == "production" else logging.DEBUG,
@@ -33,6 +38,22 @@ show_docs = (
     else settings.environment != "production"
 )
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    stop_event = asyncio.Event()
+    task = None
+    if settings.enable_background_scheduler and settings.environment != "test":
+        task = asyncio.create_task(scheduler_loop(stop_event))
+    try:
+        yield
+    finally:
+        stop_event.set()
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+
 app = FastAPI(
     title=settings.app_name,
     version="0.2.0",
@@ -40,6 +61,7 @@ app = FastAPI(
     docs_url="/docs" if show_docs else None,
     redoc_url="/redoc" if show_docs else None,
     openapi_url="/openapi.json" if show_docs else None,
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -49,6 +71,23 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    path = request.url.path
+    if path.startswith(
+        (f"{settings.api_v1_prefix}/auth/", f"{settings.api_v1_prefix}/student/assistant/")
+    ):
+        client_ip = request.client.host if request.client else "unknown"
+        allowed = await check_rate_limit(
+            f"rl:{client_ip}:{path}",
+            limit=settings.rate_limit_requests_per_minute,
+            window_seconds=60,
+        )
+        if not allowed:
+            return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded. Please retry shortly."})
+    return await call_next(request)
 
 
 @app.exception_handler(Exception)

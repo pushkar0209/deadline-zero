@@ -5,6 +5,8 @@ import zipfile
 
 import pymupdf
 
+from app.services.llm_client import generate_llm_json, is_llm_configured
+
 SKILL_LEXICON = [
     "Python",
     "Java",
@@ -174,4 +176,71 @@ def analyze_resume_content(
         "ats_feedback": ats_feedback,
         "missing_keywords": missing_keywords,
         "improvement_checklist": checklist,
+    }
+
+
+async def analyze_resume_content_ai(
+    *,
+    text: str,
+    target_title: str | None = None,
+    target_description: str | None = None,
+    target_skills: list[str] | None = None,
+) -> dict:
+    baseline = analyze_resume_content(
+        text=text,
+        target_title=target_title,
+        target_description=target_description,
+        target_skills=target_skills,
+    )
+    if not is_llm_configured():
+        return baseline
+
+    system_prompt = (
+        "You are an expert technical resume reviewer for college students. "
+        "Extract structured resume sections and provide practical, honest ATS-oriented feedback. "
+        "Never claim a resume has a guaranteed ATS score or guaranteed placement outcome. "
+        "Return JSON with keys: extracted_skills (list[str]), extracted_education (list[str]), "
+        "extracted_projects (list[str]), extracted_experience (list[str]), extracted_certifications (list[str]), "
+        "ats_feedback (list[str]), missing_keywords (list[str]), improvement_checklist (list[str])."
+    )
+    user_prompt = (
+        f"Target Role: {target_title or 'General Student Tech/Career Role'}\n"
+        f"Target Skills: {target_skills or []}\n"
+        f"Target Description: {(target_description or '')[:2000]}\n\n"
+        f"Resume Text:\n{text[:7000]}"
+    )
+    llm_data = await generate_llm_json(system_prompt=system_prompt, user_prompt=user_prompt)
+    if not llm_data:
+        return baseline
+
+    def _merge_str_list(key: str, limit: int = 25) -> list[str]:
+        base = list(baseline.get(key) or [])
+        extra = llm_data.get(key)
+        if not isinstance(extra, list):
+            return base
+        seen = {item.lower() for item in base}
+        for item in extra:
+            val = str(item).strip()
+            if val and val.lower() not in seen:
+                seen.add(val.lower())
+                base.append(val)
+        return base[:limit]
+
+    merged_feedback = _merge_str_list("ats_feedback", 10)
+    disclaimer = (
+        "Note: Resume completeness and ATS feedback are advisory only and do not guarantee shortlisting or placement."
+    )
+    if disclaimer not in merged_feedback:
+        merged_feedback.append(disclaimer)
+
+    return {
+        "extracted_skills": _merge_str_list("extracted_skills", 40),
+        "extracted_education": _merge_str_list("extracted_education", 10),
+        "extracted_projects": _merge_str_list("extracted_projects", 10),
+        "extracted_experience": _merge_str_list("extracted_experience", 10),
+        "extracted_certifications": _merge_str_list("extracted_certifications", 10),
+        "completeness_score": baseline["completeness_score"],
+        "ats_feedback": merged_feedback,
+        "missing_keywords": _merge_str_list("missing_keywords", 20),
+        "improvement_checklist": _merge_str_list("improvement_checklist", 12),
     }

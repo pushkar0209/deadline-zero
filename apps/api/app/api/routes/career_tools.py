@@ -17,8 +17,8 @@ from app.models.student_platform import (
     StudentApplication,
 )
 from app.models.user import User
-from app.services.ai_assistant import answer_student_career_question
-from app.services.resume_intelligence import analyze_resume_content, extract_resume_text
+from app.services.ai_assistant import answer_student_career_question_ai
+from app.services.resume_intelligence import analyze_resume_content_ai, extract_resume_text
 
 router = APIRouter(prefix="/student", tags=["career-tools"])
 
@@ -76,7 +76,7 @@ async def analyze_uploaded_resume(
             .all()
         )
 
-    report = analyze_resume_content(
+    report = await analyze_resume_content_ai(
         text=text,
         target_title=target_title,
         target_description=target_desc,
@@ -187,16 +187,6 @@ async def ask_ai_career_assistant(
         .all()
     )
 
-    reply = answer_student_career_question(
-        question=payload.question,
-        profile=profile,
-        academic=academic,
-        skills=skills,
-        preferences=prefs,
-        opportunities=opps,
-        applications=apps,
-    )
-
     convo = None
     if payload.conversation_id is not None:
         convo = (
@@ -207,6 +197,17 @@ async def ask_ai_career_assistant(
                 )
             )
         ).scalar_one_or_none()
+
+    reply = await answer_student_career_question_ai(
+        question=payload.question,
+        profile=profile,
+        academic=academic,
+        skills=skills,
+        preferences=prefs,
+        opportunities=opps,
+        applications=apps,
+        history=list(convo.messages or []) if convo else None,
+    )
 
     if convo is None:
         convo = AIConversation(

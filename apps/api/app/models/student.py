@@ -160,6 +160,8 @@ class StudentDocument(Base):
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     original_filename: Mapped[str | None] = mapped_column(String(320), nullable=True)
     storage_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    storage_provider: Mapped[str] = mapped_column(String(32), default="local", nullable=False)
+    object_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
     file_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     file_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     content_type: Mapped[str | None] = mapped_column(String(120), nullable=True)

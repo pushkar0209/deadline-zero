@@ -6,11 +6,18 @@ import { StudentShell } from "@/components/student-shell";
 import {
   AdminAnalyticsData,
   adminCreateOpportunity,
+  adminCreateSource,
+  adminExpireOpportunities,
+  adminListIngestionRuns,
+  adminListSources,
+  adminSyncSource,
   adminUpdateOpportunityStatus,
   discoverStudentOpportunities,
   fetchAdminAnalytics,
   fetchStudentProfile,
   getStoredToken,
+  IngestionRunItem,
+  OpportunitySourceItem,
   setStoredToken,
   StudentOpportunityItem,
 } from "@/lib/api";
@@ -21,6 +28,9 @@ export default function AdminDashboardPage() {
   const [userRole, setUserRole] = useState("student");
   const [analytics, setAnalytics] = useState<AdminAnalyticsData | null>(null);
   const [opps, setOpps] = useState<StudentOpportunityItem[]>([]);
+  const [sources, setSources] = useState<OpportunitySourceItem[]>([]);
+  const [runs, setRuns] = useState<IngestionRunItem[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [title, setTitle] = useState("");
@@ -28,6 +38,11 @@ export default function AdminDashboardPage() {
   const [category, setCategory] = useState("internships");
   const [url, setUrl] = useState("");
   const [verification, setVerification] = useState("verified");
+
+  const [srcName, setSrcName] = useState("");
+  const [srcType, setSrcType] = useState("rss");
+  const [srcBaseUrl, setSrcBaseUrl] = useState("");
+  const [srcFeedUrl, setSrcFeedUrl] = useState("");
 
   useEffect(() => {
     const token = getStoredToken();
@@ -51,6 +66,8 @@ export default function AdminDashboardPage() {
     discoverStudentOpportunities(token, { include_expired: true, limit: 50 })
       .then(setOpps)
       .catch(() => {});
+    adminListSources(token).then(setSources).catch(() => {});
+    adminListIngestionRuns(token).then(setRuns).catch(() => {});
   }, [router]);
 
   async function handleAddOpportunity(e: React.FormEvent) {
@@ -88,6 +105,11 @@ export default function AdminDashboardPage() {
       {error && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+          {notice}
         </div>
       )}
 
@@ -161,7 +183,7 @@ export default function AdminDashboardPage() {
         </div>
       </form>
 
-      <div className="space-y-2">
+      <div className="space-y-2 mb-8">
         {opps.map((o) => (
           <div key={o.id} className="stat-card flex flex-wrap items-center justify-between gap-3 text-xs">
             <div>
@@ -192,6 +214,135 @@ export default function AdminDashboardPage() {
           </div>
         ))}
       </div>
+
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold">Opportunity Sources &amp; Live Ingestion</h2>
+            <p className="text-xs text-[var(--muted)]">
+              Add official RSS, JSON Feed, or Schema.org HTML sources and sync them on demand.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="outline-button"
+            onClick={async () => {
+              const token = getStoredToken();
+              if (!token) return;
+              const res = await adminExpireOpportunities(token);
+              setNotice(`Expired ${res.expired_count} past-deadline opportunity record(s).`);
+              setOpps(await discoverStudentOpportunities(token, { include_expired: true, limit: 50 }));
+            }}
+          >
+            Expire Past Deadlines
+          </button>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const token = getStoredToken();
+            if (!token) return;
+            setError(null);
+            await adminCreateSource(token, {
+              name: srcName.trim(),
+              source_type: srcType,
+              base_url: srcBaseUrl.trim(),
+              feed_url: srcFeedUrl.trim() || null,
+              is_official: true,
+            });
+            setSrcName("");
+            setSrcBaseUrl("");
+            setSrcFeedUrl("");
+            setSources(await adminListSources(token));
+            setNotice("Source added.");
+          }}
+          className="stat-card grid gap-3 sm:grid-cols-5"
+        >
+          <input
+            className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs"
+            placeholder="Source Name"
+            value={srcName}
+            onChange={(e) => setSrcName(e.target.value)}
+            required
+          />
+          <select
+            className="rounded-lg border border-[var(--line)] px-2 py-2 text-xs"
+            value={srcType}
+            onChange={(e) => setSrcType(e.target.value)}
+          >
+            <option value="rss">RSS / Atom</option>
+            <option value="json_feed">JSON Feed</option>
+            <option value="html_meta">HTML JSON-LD</option>
+          </select>
+          <input
+            className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs"
+            placeholder="Base URL (https://...)"
+            value={srcBaseUrl}
+            onChange={(e) => setSrcBaseUrl(e.target.value)}
+            required
+          />
+          <input
+            className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs"
+            placeholder="Feed URL (optional)"
+            value={srcFeedUrl}
+            onChange={(e) => setSrcFeedUrl(e.target.value)}
+          />
+          <button type="submit" className="primary-button">
+            Add Source
+          </button>
+        </form>
+
+        <div className="space-y-2">
+          {sources.map((s) => (
+            <div key={s.id} className="stat-card flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <strong>{s.name}</strong> · {s.source_type} ·{" "}
+                <span className="text-[var(--muted)]">{s.feed_url || s.base_url}</span>
+                {s.last_sync_status && (
+                  <div className="text-[11px] text-[var(--muted)] mt-0.5">
+                    Last sync: {s.last_sync_status} {s.last_error ? `(${s.last_error})` : ""}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="outline-button"
+                onClick={async () => {
+                  const token = getStoredToken();
+                  if (!token) return;
+                  const run = await adminSyncSource(token, s.id);
+                  setNotice(
+                    `Sync ${run.status}: fetched ${run.fetched_count}, created ${run.created_count}, updated ${run.updated_count}.`,
+                  );
+                  setSources(await adminListSources(token));
+                  setRuns(await adminListIngestionRuns(token));
+                  setOpps(await discoverStudentOpportunities(token, { include_expired: true, limit: 50 }));
+                }}
+              >
+                Sync Now
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {runs.length > 0 && (
+          <div className="stat-card space-y-2 text-xs">
+            <h3 className="font-bold">Recent Ingestion Runs</h3>
+            {runs.slice(0, 5).map((r) => (
+              <div key={r.id} className="flex flex-wrap justify-between border-t border-[var(--line)] pt-2">
+                <span>
+                  Status: <strong>{r.status}</strong> · Fetched {r.fetched_count} / Created{" "}
+                  {r.created_count} / Updated {r.updated_count}
+                </span>
+                <span className="text-[var(--muted)]">
+                  {new Date(r.started_at).toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </StudentShell>
   );
 }

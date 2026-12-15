@@ -59,6 +59,34 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode, BeforeValidator(_parse_cors_origins)] = Field(
         default_factory=lambda: ["http://localhost:3000"]
     )
+    admin_emails: Annotated[list[str], NoDecode, BeforeValidator(_parse_cors_origins)] = Field(
+        default_factory=list
+    )
+
+    # AI / LLM Integrations
+    gemini_api_key: str | None = None
+    openai_api_key: str | None = None
+    ai_model: str = "gemini-2.5-flash"
+
+    # Transactional Email Integrations
+    resend_api_key: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_pass: str | None = None
+    email_from: str = "DEADLINE ZERO <noreply@deadlinezero.in>"
+
+    # Private Object Storage (Cloudflare R2 / S3)
+    s3_endpoint_url: str | None = None
+    s3_bucket: str | None = None
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: str | None = None
+    s3_region: str = "auto"
+
+    # Background Scheduler & Rate Limiting
+    enable_background_scheduler: bool = True
+    scheduler_interval_minutes: int = 30
+    rate_limit_requests_per_minute: int = 120
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":

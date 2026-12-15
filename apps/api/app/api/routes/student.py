@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,6 +42,7 @@ from app.schemas.student import (
     StudentSkillResponse,
 )
 from app.services.audit import record_audit_log
+from app.services.object_storage import delete_student_file, read_student_file, store_student_file
 from app.services.student_profile import compute_student_completeness
 
 router = APIRouter(prefix="/student", tags=["student"])
@@ -530,10 +531,14 @@ async def upload_student_document(
         )
 
     doc_id = uuid.uuid4()
-    base_dir = Path(settings.storage_dir).resolve() / "students" / str(current_user.id)
-    base_dir.mkdir(parents=True, exist_ok=True)
-    target = base_dir / f"{doc_id}{ext}"
-    target.write_bytes(content)
+    content_type = file.content_type or "application/octet-stream"
+    provider, storage_path, object_key = await store_student_file(
+        user_id=str(current_user.id),
+        doc_id=str(doc_id),
+        ext=ext,
+        content=content,
+        content_type=content_type,
+    )
 
     doc = StudentDocument(
         id=doc_id,
@@ -541,10 +546,12 @@ async def upload_student_document(
         doc_type=doc_type.value,
         title=title.strip() or Path(filename).stem,
         original_filename=filename,
-        storage_path=str(target),
+        storage_path=storage_path,
+        storage_provider=provider,
+        object_key=object_key,
         file_hash=hashlib.sha256(content).hexdigest(),
         file_size_bytes=len(content),
-        content_type=file.content_type or "application/octet-stream",
+        content_type=content_type,
         is_primary=is_primary,
     )
     db.add(doc)
@@ -567,7 +574,7 @@ async def download_student_document(
     doc_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
-) -> FileResponse:
+) -> Response:
     doc = (
         await db.execute(
             select(StudentDocument).where(
@@ -576,17 +583,22 @@ async def download_student_document(
             )
         )
     ).scalar_one_or_none()
-    if doc is None or not doc.storage_path:
+    if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
-    path = Path(doc.storage_path)
-    if not path.is_file():
+    data = await read_student_file(
+        storage_provider=doc.storage_provider,
+        storage_path=doc.storage_path,
+        object_key=doc.object_key,
+    )
+    if data is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Stored document file is missing"
         )
-    return FileResponse(
-        path=path,
+    filename = doc.original_filename or "document"
+    return Response(
+        content=data,
         media_type=doc.content_type or "application/octet-stream",
-        filename=doc.original_filename or path.name,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
@@ -606,10 +618,11 @@ async def delete_student_document(
     ).scalar_one_or_none()
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
-    if doc.storage_path:
-        path = Path(doc.storage_path)
-        if path.is_file():
-            path.unlink()
+    await delete_student_file(
+        storage_provider=doc.storage_provider,
+        storage_path=doc.storage_path,
+        object_key=doc.object_key,
+    )
     await db.delete(doc)
     await db.flush()
     await _build_full_profile_response(db, current_user)

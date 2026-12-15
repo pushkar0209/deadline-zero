@@ -15,7 +15,7 @@ from app.core.security import (
 )
 from app.db.session import get_db_session
 from app.models.student import AcademicProfile, CareerPreference, StudentProfile
-from app.models.user import PasswordResetToken, User, UserRole
+from app.models.user import AdminUser, PasswordResetToken, User, UserRole
 from app.schemas.auth import (
     AuthTokenResponse,
     LoginRequest,
@@ -27,6 +27,7 @@ from app.schemas.auth import (
     UserSummary,
 )
 from app.services.audit import record_audit_log
+from app.services.email_service import is_email_configured, send_email_notification
 from app.services.organizations import create_organization_with_owner, list_user_memberships
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -44,14 +45,18 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db_s
             detail="An account with this email already exists",
         )
 
+    is_configured_admin = normalized_email in {e.lower() for e in settings.admin_emails}
     user = User(
         email=normalized_email,
         full_name=payload.full_name.strip(),
         password_hash=hash_password(payload.password),
-        role=UserRole.STUDENT.value,
+        role=UserRole.ADMIN.value if is_configured_admin else UserRole.STUDENT.value,
     )
     db.add(user)
     await db.flush()
+
+    if is_configured_admin:
+        db.add(AdminUser(user_id=user.id, admin_level="superadmin"))
 
     db.add(StudentProfile(user_id=user.id))
     db.add(AcademicProfile(user_id=user.id))
@@ -112,6 +117,14 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db_session
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is disabled",
         )
+
+    if normalized_email in {e.lower() for e in settings.admin_emails} and user.role != UserRole.ADMIN.value:
+        user.role = UserRole.ADMIN.value
+        existing_admin = (
+            await db.execute(select(AdminUser).where(AdminUser.user_id == user.id))
+        ).scalar_one_or_none()
+        if existing_admin is None:
+            db.add(AdminUser(user_id=user.id, admin_level="superadmin"))
 
     await record_audit_log(
         db,
@@ -187,6 +200,16 @@ async def request_password_reset(
             target_id=str(user.id),
         )
         await db.commit()
+        if is_email_configured():
+            await send_email_notification(
+                to_email=user.email,
+                subject="[DEADLINE ZERO] Password Reset Request",
+                html_body=(
+                    f"<p>Use this single-use reset token within {settings.password_reset_expire_minutes} minutes:</p>"
+                    f"<pre>{raw_token}</pre>"
+                ),
+                text_body=f"Your DEADLINE ZERO password reset token: {raw_token}",
+            )
 
     return PasswordResetRequestResponse(
         message="If an account exists for that email, a password reset token has been issued.",
