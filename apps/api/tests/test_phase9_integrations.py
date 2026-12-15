@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -67,7 +68,8 @@ def test_ingestion_parsers_rss_json_and_jsonld():
 
 @pytest.mark.asyncio
 async def test_admin_bootstrap_ingestion_sync_and_llm_integration(monkeypatch):
-    admin_email = "admin_phase9@example.com"
+    run_tag = uuid.uuid4().hex[:8]
+    admin_email = f"admin_phase9_{run_tag}@example.com"
     monkeypatch.setattr(settings, "admin_emails", [admin_email])
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -102,7 +104,7 @@ async def test_admin_bootstrap_ingestion_sync_and_llm_integration(monkeypatch):
         fake_feed = f"""{{
           "items": [
             {{
-              "id": "feed-active-1",
+              "id": "feed-active-{run_tag}",
               "title": "Backend Systems Intern",
               "organization": "FinStack India",
               "category": "internships",
@@ -112,7 +114,7 @@ async def test_admin_bootstrap_ingestion_sync_and_llm_integration(monkeypatch):
               "skills": ["Python", "FastAPI"]
             }},
             {{
-              "id": "feed-expired-1",
+              "id": "feed-expired-{run_tag}",
               "title": "Closed Hackathon 2025",
               "organization": "OldTech",
               "category": "hackathons",

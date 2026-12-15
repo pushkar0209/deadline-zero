@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_admin
 from app.db.session import get_db_session
 from app.models.audit import AuditLog
+from app.models.integrations import OpportunityVerification, SourceSyncLog
 from app.models.radar import Opportunity, OpportunityStatus, OpportunityVerificationStatus
 from app.models.student_platform import (
     IngestionRun,
@@ -21,7 +22,11 @@ from app.models.student_platform import (
 from app.models.user import User, UserRole
 from app.schemas.opportunities import OpportunityCreateRequest
 from app.services.audit import record_audit_log
-from app.services.opportunity_ingestion import expire_past_opportunities, sync_opportunity_source
+from app.services.opportunity_ingestion import (
+    expire_past_opportunities,
+    seed_default_official_sources,
+    sync_opportunity_source,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -293,6 +298,139 @@ async def admin_expire_opportunities(
     )
     await db.commit()
     return {"expired_count": expired_count}
+
+
+@router.post("/sources/bootstrap-defaults")
+async def admin_bootstrap_default_sources(
+    sync_now: bool = True,
+    admin_user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    await seed_default_official_sources(db)
+    sources = (
+        await db.execute(select(OpportunitySource).where(OpportunitySource.is_active.is_(True)))
+    ).scalars().all()
+    runs_summary = []
+    if sync_now:
+        for src in sources:
+            run = await sync_opportunity_source(db, src, actor_user_id=admin_user.id)
+            runs_summary.append(
+                {
+                    "source": src.name,
+                    "status": run.status,
+                    "fetched": run.fetched_count,
+                    "created": run.created_count,
+                }
+            )
+    return {"sources_count": len(sources), "runs": runs_summary}
+
+
+@router.patch("/sources/{source_id}/toggle")
+async def admin_toggle_source(
+    source_id: uuid.UUID,
+    admin_user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    source = (
+        await db.execute(select(OpportunitySource).where(OpportunitySource.id == source_id))
+    ).scalar_one_or_none()
+    if source is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source not found")
+    source.is_active = not source.is_active
+    await record_audit_log(
+        db,
+        action="admin.source_toggled",
+        actor_user_id=admin_user.id,
+        target_type="opportunity_source",
+        target_id=str(source.id),
+        details={"is_active": source.is_active},
+    )
+    await db.commit()
+    return {"id": str(source.id), "is_active": source.is_active}
+
+
+@router.get("/sync-logs")
+async def admin_list_sync_logs(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> list[dict]:
+    rows = (
+        await db.execute(select(SourceSyncLog).order_by(SourceSyncLog.created_at.desc()).limit(40))
+    ).scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "source_id": str(r.source_id),
+            "level": r.level,
+            "message": r.message,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.get("/verification-queue")
+async def admin_verification_queue(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> list[dict]:
+    rows = (
+        await db.execute(
+            select(Opportunity)
+            .where(
+                Opportunity.verification_status.in_(
+                    [
+                        OpportunityVerificationStatus.UNVERIFIED.value,
+                        OpportunityVerificationStatus.NEEDS_REVIEW.value,
+                    ]
+                )
+            )
+            .order_by(Opportunity.created_at.desc())
+            .limit(40)
+        )
+    ).scalars().all()
+    return [
+        {
+            "id": str(o.id),
+            "title": o.title,
+            "issuing_authority": o.issuing_authority,
+            "category": o.category,
+            "verification_status": o.verification_status,
+            "official_apply_url": o.official_apply_url or o.original_url,
+            "created_at": o.created_at.isoformat(),
+        }
+        for o in rows
+    ]
+
+
+@router.post("/opportunities/{opportunity_id}/verify")
+async def admin_verify_opportunity(
+    opportunity_id: uuid.UUID,
+    new_status: OpportunityVerificationStatus = OpportunityVerificationStatus.VERIFIED,
+    notes: str | None = None,
+    admin_user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    opp = (
+        await db.execute(select(Opportunity).where(Opportunity.id == opportunity_id))
+    ).scalar_one_or_none()
+    if opp is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Opportunity not found")
+    prev = opp.verification_status
+    opp.verification_status = new_status.value
+    opp.is_verified_source = new_status == OpportunityVerificationStatus.VERIFIED
+    opp.last_checked_at = datetime.now(UTC)
+    db.add(
+        OpportunityVerification(
+            opportunity_id=opp.id,
+            reviewer_user_id=admin_user.id,
+            previous_status=prev,
+            new_status=new_status.value,
+            notes=notes,
+        )
+    )
+    await db.commit()
+    return {"id": str(opp.id), "verification_status": opp.verification_status}
 
 
 @router.post("/sources", status_code=status.HTTP_201_CREATED)

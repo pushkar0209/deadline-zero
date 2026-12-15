@@ -88,6 +88,16 @@ class Settings(BaseSettings):
     scheduler_interval_minutes: int = 30
     rate_limit_requests_per_minute: int = 120
 
+    # OAuth 2.0 & Token Encryption (Google Calendar & GitHub)
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    google_redirect_uri: str | None = None
+    github_client_id: str | None = None
+    github_client_secret: str | None = None
+    github_redirect_uri: str | None = None
+    token_encryption_key: str | None = None
+    frontend_base_url: str = "http://localhost:3000"
+
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
         if (

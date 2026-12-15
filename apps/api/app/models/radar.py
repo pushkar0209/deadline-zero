@@ -36,6 +36,7 @@ class OpportunityVerificationStatus(StrEnum):
     UNVERIFIED = "unverified"
     SOURCE_CHECKED = "source_checked"
     VERIFIED = "verified"
+    NEEDS_REVIEW = "needs_review"
     EXPIRED = "expired"
     REMOVED = "removed"
 
@@ -130,6 +131,7 @@ class Opportunity(Base):
     verification_status: Mapped[str] = mapped_column(
         String(24), default=OpportunityVerificationStatus.UNVERIFIED.value, nullable=False, index=True
     )
+    freshness_score: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     is_verified_source: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_open_to_all: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     popularity_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

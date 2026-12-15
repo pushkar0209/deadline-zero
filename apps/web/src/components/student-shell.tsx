@@ -87,8 +87,17 @@ export function StudentShell({
     { href: "/applications", label: "Applications", icon: Kanban },
     { href: "/calendar", label: "Deadline Calendar", icon: Calendar },
     { href: "/resume", label: "Resume Analyzer", icon: FileSearch },
+    { href: "/skill-gap", label: "Skill Gap", icon: Sparkles },
+    { href: "/roadmap", label: "Career Roadmap", icon: Compass },
+    { href: "/interview-prep", label: "Interview Prep", icon: Bot },
     { href: "/assistant", label: "AI Assistant", icon: Bot },
-    { href: "/teams", label: "Teams", icon: Users },
+  ];
+
+  const connectedItems: NavItem[] = [
+    { href: "/autopilot", label: "Autopilot", icon: Sparkles },
+    { href: "/connected-accounts", label: "Connected Accounts", icon: Calendar },
+    { href: "/teammates", label: "Find Teammates", icon: Users },
+    { href: "/teams", label: "My Teams", icon: Users },
   ];
 
   const accountItems: NavItem[] = [
@@ -102,6 +111,9 @@ export function StudentShell({
     { href: "/settings", label: "Settings", icon: Settings },
   ];
 
+  if (userRole === "admin" || userRole === "institution_admin" || userRole === "placement_officer") {
+    accountItems.push({ href: "/college", label: "College Dashboard", icon: GraduationCap });
+  }
   if (userRole === "admin") {
     accountItems.push({ href: "/admin", label: "Admin Console", icon: ShieldCheck });
   }
@@ -165,7 +177,8 @@ export function StudentShell({
         </div>
 
         {renderNavGroup("DISCOVER", discoverItems)}
-        {renderNavGroup("TRACK & PREPARE", trackItems)}
+        {renderNavGroup("CAREER & PREPARE", trackItems)}
+        {renderNavGroup("CONNECTED OS", connectedItems)}
         {renderNavGroup("ACCOUNT", accountItems)}
 
         <div className="sidebar-bottom">

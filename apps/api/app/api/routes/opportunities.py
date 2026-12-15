@@ -166,6 +166,31 @@ async def list_categories(db: AsyncSession = Depends(get_db_session)):
     return [OpportunityCategoryResponse.model_validate(c) for c in cats]
 
 
+@router.get("/live-stats")
+async def get_live_opportunity_stats(
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    rows = (
+        await db.execute(
+            select(Opportunity.category, func.count(Opportunity.id), func.max(Opportunity.last_checked_at))
+            .where(
+                Opportunity.verification_status.notin_(
+                    [OpportunityVerificationStatus.EXPIRED.value, OpportunityVerificationStatus.REMOVED.value]
+                ),
+                Opportunity.tender_status != OpportunityStatus.CLOSED.value,
+            )
+            .group_by(Opportunity.category)
+        )
+    ).all()
+    by_category = {cat: int(cnt) for cat, cnt, _ in rows}
+    latest = max((ts for _, _, ts in rows if ts is not None), default=None)
+    return {
+        "total_live": sum(by_category.values()),
+        "by_category": by_category,
+        "last_checked_at": latest.isoformat() if latest else None,
+    }
+
+
 @router.get("", response_model=list[OpportunityItemResponse])
 async def discover_opportunities(
     q: str | None = Query(default=None),

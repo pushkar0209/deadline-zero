@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bookmark, ExternalLink, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Bookmark, ExternalLink, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { StudentShell } from "./student-shell";
 import {
   discoverStudentOpportunities,
+  fetchLiveOpportunityStats,
   fetchOpportunityCategories,
   fetchStudentProfile,
   getStoredToken,
@@ -43,6 +44,32 @@ export function OpportunityExplorer({
   const [branch, setBranch] = useState("");
   const [sortBy, setSortBy] = useState("recent");
   const [paidOnly, setPaidOnly] = useState(false);
+  const [liveUpdatedAt, setLiveUpdatedAt] = useState<string | null>(null);
+  const [totalLive, setTotalLive] = useState<number | null>(null);
+
+  const loadFeed = useCallback(() => {
+    const token = getStoredToken();
+    if (!token) return;
+    discoverStudentOpportunities(token, {
+      q: q || undefined,
+      category: category || undefined,
+      work_mode: workMode || undefined,
+      branch: branch || undefined,
+      paid_only: paidOnly || undefined,
+      sort_by: sortBy,
+    })
+      .then((rows) => {
+        setItems(rows);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+    fetchLiveOpportunityStats()
+      .then((stats) => {
+        setTotalLive(stats.total_live);
+        setLiveUpdatedAt(stats.last_checked_at);
+      })
+      .catch(() => {});
+  }, [q, category, workMode, branch, paidOnly, sortBy]);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -65,30 +92,10 @@ export function OpportunityExplorer({
   }, [router]);
 
   useEffect(() => {
-    const token = getStoredToken();
-    if (!token) return;
-    let cancelled = false;
-    discoverStudentOpportunities(token, {
-      q: q || undefined,
-      category: category || undefined,
-      work_mode: workMode || undefined,
-      branch: branch || undefined,
-      paid_only: paidOnly || undefined,
-      sort_by: sortBy,
-    })
-      .then((rows) => {
-        if (!cancelled) {
-          setItems(rows);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [q, category, workMode, branch, paidOnly, sortBy]);
+    loadFeed();
+    const timer = window.setInterval(loadFeed, 60000);
+    return () => window.clearInterval(timer);
+  }, [loadFeed]);
 
   async function handleSaveToggle(opp: StudentOpportunityItem) {
     const token = getStoredToken();
@@ -111,6 +118,19 @@ export function OpportunityExplorer({
         router.push("/login");
       }}
     >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-xs">
+        <div className="flex items-center gap-2 text-[var(--muted)]">
+          <span className="h-2 w-2 rounded-full bg-[var(--green)]" />
+          <span>
+            Live Feed Active{totalLive !== null ? ` · ${totalLive} active opportunities` : ""}
+            {liveUpdatedAt ? ` · Updated ${new Date(liveUpdatedAt).toLocaleTimeString()}` : ""}
+          </span>
+        </div>
+        <button type="button" onClick={loadFeed} className="outline-button h-8 text-[11px]">
+          <RefreshCw size={12} /> Refresh Live
+        </button>
+      </div>
+
       <div className="stat-card mb-5 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex flex-1 items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2">

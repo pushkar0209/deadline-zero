@@ -1779,3 +1779,393 @@ export async function adminExpireOpportunities(token: string): Promise<{ expired
     token,
   });
 }
+
+export async function fetchLiveOpportunityStats(): Promise<{
+  total_live: number;
+  by_category: Record<string, number>;
+  last_checked_at: string | null;
+}> {
+  return apiRequest("/opportunities/live-stats", { method: "GET" });
+}
+
+export async function adminBootstrapDefaultSources(token: string): Promise<{
+  sources_count: number;
+  runs: Array<{ source: string; status: string; fetched: number; created: number }>;
+}> {
+  return apiRequest("/admin/sources/bootstrap-defaults?sync_now=true", { method: "POST", token });
+}
+
+export async function adminToggleSource(token: string, sourceId: string): Promise<{ id: string; is_active: boolean }> {
+  return apiRequest(`/admin/sources/${sourceId}/toggle`, { method: "PATCH", token });
+}
+
+export async function adminVerifyOpportunity(
+  token: string,
+  opportunityId: string,
+  newStatus = "verified",
+): Promise<{ id: string; verification_status: string }> {
+  return apiRequest(`/admin/opportunities/${opportunityId}/verify?new_status=${encodeURIComponent(newStatus)}`, {
+    method: "POST",
+    token,
+  });
+}
+
+// --- Smart Notifications v2 ---
+export interface NotificationPreferenceData {
+  in_app_enabled: boolean;
+  email_enabled: boolean;
+  telegram_chat_id: string | null;
+  whatsapp_number: string | null;
+  immediate_alerts: boolean;
+  daily_digest: boolean;
+  weekly_digest: boolean;
+  reminder_days: number[];
+  quiet_hours_start: number | null;
+  quiet_hours_end: number | null;
+  preferred_categories: string[];
+  min_match_score: number;
+  unsubscribed_email: boolean;
+}
+
+export async function fetchNotificationPreferences(token: string): Promise<NotificationPreferenceData> {
+  return apiRequest("/student/notifications/preferences", { method: "GET", token });
+}
+
+export async function updateNotificationPreferences(
+  token: string,
+  payload: NotificationPreferenceData,
+): Promise<NotificationPreferenceData> {
+  return apiRequest("/student/notifications/preferences", {
+    method: "PUT",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+// --- Google Calendar & GitHub Integrations ---
+export async function fetchGoogleStatus(token: string): Promise<{
+  oauth_configured: boolean;
+  connected: boolean;
+  google_email: string | null;
+  sync_mode: string;
+  synced_categories: string[];
+  last_synced_at: string | null;
+  events: Array<{
+    id: string;
+    title: string;
+    event_type: string;
+    event_start_at: string;
+    sync_status: string;
+  }>;
+}> {
+  return apiRequest("/integrations/google/status", { method: "GET", token });
+}
+
+export async function getGoogleConnectUrl(token: string): Promise<{ authorize_url: string }> {
+  return apiRequest("/integrations/google/connect-url", { method: "GET", token });
+}
+
+export async function disconnectGoogle(token: string): Promise<void> {
+  return apiRequest("/integrations/google/disconnect", { method: "DELETE", token });
+}
+
+export async function syncOpportunityToGoogle(
+  token: string,
+  opportunityId: string,
+  reminderMinutes = 1440,
+): Promise<{ id: string; external_event_id: string; sync_status: string }> {
+  return apiRequest(`/integrations/google/sync-opportunity/${opportunityId}`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ reminder_minutes: reminderMinutes }),
+  });
+}
+
+export async function fetchGitHubStatus(token: string): Promise<{
+  oauth_configured: boolean;
+  connected: boolean;
+  github_username: string | null;
+  profile_url: string | null;
+  public_repos_count: number;
+  followers_count: number;
+  repositories: Array<{
+    id: string;
+    name: string;
+    html_url: string;
+    description: string | null;
+    primary_language: string | null;
+    stars_count: number;
+    portfolio_summary: string | null;
+    is_published_to_portfolio: boolean;
+  }>;
+  inferred_skills: Array<{
+    skill_name: string;
+    evidence_type: string;
+    repo_count: number;
+    confidence_note: string;
+  }>;
+}> {
+  return apiRequest("/integrations/github/status", { method: "GET", token });
+}
+
+export async function getGitHubConnectUrl(token: string): Promise<{ authorize_url: string }> {
+  return apiRequest("/integrations/github/connect-url", { method: "GET", token });
+}
+
+export async function syncGitHubNow(token: string): Promise<{ repositories_synced: number; skills_inferred: number }> {
+  return apiRequest("/integrations/github/sync", { method: "POST", token });
+}
+
+export async function updateGitHubPortfolio(
+  token: string,
+  repoId: string,
+  payload: { portfolio_summary: string; is_published_to_portfolio: boolean },
+): Promise<unknown> {
+  return apiRequest(`/integrations/github/repositories/${repoId}/portfolio`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function disconnectGitHub(token: string): Promise<void> {
+  return apiRequest("/integrations/github/disconnect", { method: "DELETE", token });
+}
+
+// --- Advanced Career Intelligence ---
+export interface SkillGapProjectItem {
+  title: string;
+  stack: string[];
+  problem_statement: string;
+  deliverables: string[];
+}
+
+export interface SkillGapReportItem {
+  id: string;
+  target_role: string;
+  current_skills: string[];
+  required_skills: string[];
+  missing_skills: string[];
+  learning_order: string[];
+  suggested_projects: SkillGapProjectItem[];
+  readiness_score: number;
+  created_at: string;
+}
+
+export interface RoadmapWeekItem {
+  week: number;
+  goal: string;
+  skills: string[];
+  third_party_resources: string[];
+  project_milestone: string;
+}
+
+export interface CareerRoadmapItem {
+  id: string;
+  target_role: string;
+  weekly_hours: number;
+  duration_weeks: number;
+  weeks: RoadmapWeekItem[];
+  completed_weeks: number[];
+  created_at: string;
+}
+
+export interface InterviewQuestionItem {
+  id: number;
+  question: string;
+  focus_area: string;
+}
+
+export interface InterviewSessionItem {
+  id: string;
+  target_role: string;
+  session_type: string;
+  questions: InterviewQuestionItem[];
+  feedback: { clarity_note?: string; next_steps?: string[]; answered_count?: number };
+  created_at?: string;
+}
+
+export interface TeammateItem {
+  user_id: string;
+  full_name: string;
+  college_name: string | null;
+  degree: string | null;
+  branch: string | null;
+  skills: string[];
+  preferred_roles: string[];
+  availability_note: string | null;
+}
+
+export interface TeamInvitationItem {
+  id: string;
+  team_id: string;
+  role: string;
+  message: string | null;
+  status: string;
+  created_at: string;
+}
+
+export interface CollegeDashboardData {
+  institution: { id: string; name: string; code: string } | null;
+  aggregated_metrics: {
+    registered_students: number;
+    avg_profile_completeness: number;
+    applications_submitted: number;
+    opportunities_available: number;
+  };
+  department_breakdown: Array<{ department: string; students: number }>;
+  top_skills: Array<{ skill: string; count: number }>;
+}
+
+export interface AutopilotRuleConfig {
+  is_enabled: boolean;
+  categories: string[];
+  preferred_work_modes: string[];
+  target_roles: string[];
+  min_match_score: number;
+  auto_sync_calendar: boolean;
+  notify_on_match: boolean;
+}
+
+export interface AutopilotStatusData {
+  rule: AutopilotRuleConfig;
+  google_calendar_connected: boolean;
+  human_approval_policy: string;
+  runs: Array<{
+    id: string;
+    status: string;
+    matched_count: number;
+    high_match_count: number;
+    notifications_sent: number;
+    calendar_synced: number;
+    summary: string;
+    ran_at: string;
+  }>;
+}
+
+export async function createSkillGap(token: string, targetRole: string): Promise<SkillGapReportItem> {
+  return apiRequest("/student/career/skill-gap", {
+    method: "POST",
+    token,
+    body: JSON.stringify({ target_role: targetRole }),
+  });
+}
+
+export async function listSkillGaps(token: string): Promise<SkillGapReportItem[]> {
+  return apiRequest("/student/career/skill-gaps", { method: "GET", token });
+}
+
+export async function createCareerRoadmap(
+  token: string,
+  payload: { target_role: string; weekly_hours: number; duration_weeks: number },
+): Promise<CareerRoadmapItem> {
+  return apiRequest("/student/career/roadmap", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listCareerRoadmaps(token: string): Promise<CareerRoadmapItem[]> {
+  return apiRequest("/student/career/roadmaps", { method: "GET", token });
+}
+
+export async function toggleRoadmapWeek(
+  token: string,
+  roadmapId: string,
+  weekNumber: number,
+): Promise<{ id: string; completed_weeks: number[] }> {
+  return apiRequest(`/student/career/roadmaps/${roadmapId}/toggle-week?week_number=${weekNumber}`, {
+    method: "PATCH",
+    token,
+  });
+}
+
+export async function startInterviewSession(
+  token: string,
+  payload: { target_role: string; session_type: string },
+): Promise<InterviewSessionItem> {
+  return apiRequest("/student/career/interview/start", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function submitInterviewAnswers(
+  token: string,
+  sessionId: string,
+  answers: Array<{ id: number; answer: string }>,
+): Promise<{ id: string; feedback: InterviewSessionItem["feedback"] }> {
+  return apiRequest(`/student/career/interview/${sessionId}/submit`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ answers }),
+  });
+}
+
+// --- Collaboration ---
+export async function updateCollaborationVisibility(
+  token: string,
+  payload: { is_discoverable: boolean; looking_for_team: boolean; preferred_roles: string[]; availability_note?: string },
+): Promise<{ is_discoverable: boolean; looking_for_team: boolean; preferred_roles: string[] }> {
+  return apiRequest("/student/collaboration/visibility", {
+    method: "PUT",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function discoverTeammates(token: string, skill?: string, branch?: string): Promise<TeammateItem[]> {
+  const params = new URLSearchParams();
+  if (skill) params.set("skill", skill);
+  if (branch) params.set("branch", branch);
+  const qs = params.toString();
+  return apiRequest(`/student/collaboration/teammates${qs ? `?${qs}` : ""}`, { method: "GET", token });
+}
+
+export async function listTeamInvitations(token: string): Promise<TeamInvitationItem[]> {
+  return apiRequest("/student/collaboration/invitations", { method: "GET", token });
+}
+
+export async function respondTeamInvitation(
+  token: string,
+  id: string,
+  decision: "accepted" | "rejected",
+): Promise<{ id: string; status: string }> {
+  return apiRequest(`/student/collaboration/invitations/${id}?decision=${decision}`, { method: "PATCH", token });
+}
+
+// --- College Intelligence ---
+export async function createInstitution(
+  token: string,
+  payload: { name: string; code: string; city?: string; state?: string },
+): Promise<{ id: string; name: string; code: string }> {
+  return apiRequest("/college/institutions", {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchCollegeDashboard(token: string, department?: string): Promise<CollegeDashboardData> {
+  const qs = department ? `?department=${encodeURIComponent(department)}` : "";
+  return apiRequest(`/college/dashboard${qs}`, { method: "GET", token });
+}
+
+// --- Opportunity Autopilot ---
+export async function fetchAutopilotStatus(token: string): Promise<AutopilotStatusData> {
+  return apiRequest("/student/autopilot/status", { method: "GET", token });
+}
+
+export async function updateAutopilotRules(token: string, payload: AutopilotRuleConfig): Promise<AutopilotRuleConfig> {
+  return apiRequest("/student/autopilot/rules", {
+    method: "PUT",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function runAutopilotNow(token: string): Promise<{ status: string; summary: string }> {
+  return apiRequest("/student/autopilot/run", { method: "POST", token });
+}

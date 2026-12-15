@@ -122,7 +122,7 @@ async def test_phases_5_to_8_matching_tracker_resume_assistant_and_admin(client:
     assert match_res.json()["eligibility_status"] == "likely_eligible"
     assert "PyTorch" in match_res.json()["missing_skills"]
 
-    rec_res = await client.get("/api/v1/opportunities/recommended", headers=student_headers)
+    rec_res = await client.get("/api/v1/opportunities/recommended?limit=50", headers=student_headers)
     assert rec_res.status_code == 200
     assert any(r["opportunity"]["id"] == opp_id for r in rec_res.json())
 

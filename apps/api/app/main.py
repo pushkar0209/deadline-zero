@@ -9,12 +9,19 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes.admin import router as admin_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.autopilot import router as autopilot_router
 from app.api.routes.bids import router as bids_router
+from app.api.routes.career_intelligence_v2 import router as career_intelligence_v2_router
 from app.api.routes.career_tools import router as career_tools_router
+from app.api.routes.collaboration import router as collaboration_router
+from app.api.routes.college import router as college_router
 from app.api.routes.company_dna import router as company_dna_router
 from app.api.routes.dashboard import router as dashboard_router
+from app.api.routes.github import router as github_router
+from app.api.routes.google_calendar import router as google_calendar_router
 from app.api.routes.health import router as health_router
 from app.api.routes.intelligence import router as intelligence_router
+from app.api.routes.notifications_v2 import router as notifications_v2_router
 from app.api.routes.opportunities import router as opportunities_router
 from app.api.routes.organizations import router as organizations_router
 from app.api.routes.productivity import router as productivity_router
@@ -110,6 +117,13 @@ app.include_router(opportunities_router, prefix=settings.api_v1_prefix)
 app.include_router(productivity_router, prefix=settings.api_v1_prefix)
 app.include_router(career_tools_router, prefix=settings.api_v1_prefix)
 app.include_router(admin_router, prefix=settings.api_v1_prefix)
+app.include_router(notifications_v2_router, prefix=settings.api_v1_prefix)
+app.include_router(google_calendar_router, prefix=settings.api_v1_prefix)
+app.include_router(github_router, prefix=settings.api_v1_prefix)
+app.include_router(career_intelligence_v2_router, prefix=settings.api_v1_prefix)
+app.include_router(collaboration_router, prefix=settings.api_v1_prefix)
+app.include_router(college_router, prefix=settings.api_v1_prefix)
+app.include_router(autopilot_router, prefix=settings.api_v1_prefix)
 
 
 @app.get("/", include_in_schema=False)

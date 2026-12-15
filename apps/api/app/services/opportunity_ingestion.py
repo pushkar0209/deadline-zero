@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.integrations import SourceSyncLog
 from app.models.radar import (
     Opportunity,
     OpportunityStatus,
@@ -20,6 +21,7 @@ from app.models.radar import (
 )
 from app.models.student_platform import IngestionRun, OpportunitySkill, OpportunitySource
 from app.services.audit import record_audit_log
+from app.services.resume_intelligence import SKILL_LEXICON
 
 logger = logging.getLogger("deadline_zero.ingestion")
 
@@ -51,6 +53,134 @@ def _normalize_work_mode(raw: str | None) -> str:
     if "on" in val or "site" in val or "office" in val:
         return WorkMode.ONSITE.value
     return WorkMode.REMOTE.value
+
+
+def _infer_category(title: str, default_cat: str = "internships") -> str:
+    lower = title.lower()
+    if "intern" in lower:
+        return "internships"
+    if "hackathon" in lower:
+        return "hackathons"
+    if "scholarship" in lower:
+        return "scholarships"
+    if "fellowship" in lower:
+        return "fellowships"
+    if "workshop" in lower:
+        return "workshops"
+    return default_cat
+
+
+def _extract_skills_from_text(text: str, extra_tags: list[str] | None = None) -> list[str]:
+    found: list[str] = []
+    seen: set[str] = set()
+    for tag in extra_tags or []:
+        clean = str(tag).strip()
+        if clean and len(clean) <= 40 and clean.lower() not in seen:
+            seen.add(clean.lower())
+            found.append(clean)
+    lower = text.lower()
+    for sk in SKILL_LEXICON:
+        if sk.lower() not in seen and re.search(rf"(?<!\w){re.escape(sk.lower())}(?!\w)", lower):
+            seen.add(sk.lower())
+            found.append(sk)
+    return found[:12]
+
+
+def parse_remotive_api(payload_text: str, source: OpportunitySource) -> list[dict]:
+    data = json.loads(payload_text)
+    jobs = data.get("jobs") or []
+    items: list[dict] = []
+    for row in jobs[:30]:
+        if not isinstance(row, dict):
+            continue
+        title = str(row.get("title") or "").strip()
+        url = str(row.get("url") or "").strip()
+        if not title or not url:
+            continue
+        desc = re.sub(r"<[^>]+>", " ", str(row.get("description") or "")).strip()
+        tags = [str(t) for t in (row.get("tags") or [])]
+        items.append(
+            {
+                "external_reference": hashlib.sha256(f"remotive:{row.get('id', url)}".encode()).hexdigest()[:32],
+                "title": title[:320],
+                "summary": desc[:2000],
+                "official_apply_url": url,
+                "original_url": url,
+                "issuing_authority": str(row.get("company_name") or source.name)[:240],
+                "category": _infer_category(title, "full-time-jobs"),
+                "location": str(row.get("candidate_required_location") or "Remote")[:160],
+                "work_mode": WorkMode.REMOTE.value,
+                "submission_deadline": None,
+                "skills": _extract_skills_from_text(f"{title} {desc}", tags),
+            }
+        )
+    return items
+
+
+def parse_arbeitnow_api(payload_text: str, source: OpportunitySource) -> list[dict]:
+    data = json.loads(payload_text)
+    jobs = data.get("data") or []
+    items: list[dict] = []
+    for row in jobs[:30]:
+        if not isinstance(row, dict):
+            continue
+        title = str(row.get("title") or "").strip()
+        url = str(row.get("url") or "").strip()
+        if not title or not url:
+            continue
+        desc = re.sub(r"<[^>]+>", " ", str(row.get("description") or "")).strip()
+        tags = [str(t) for t in (row.get("tags") or [])]
+        is_remote = bool(row.get("remote"))
+        items.append(
+            {
+                "external_reference": hashlib.sha256(f"arbeitnow:{row.get('slug', url)}".encode()).hexdigest()[:32],
+                "title": title[:320],
+                "summary": desc[:2000],
+                "official_apply_url": url,
+                "original_url": url,
+                "issuing_authority": str(row.get("company_name") or source.name)[:240],
+                "category": _infer_category(title, "full-time-jobs"),
+                "location": str(row.get("location") or ("Remote" if is_remote else "Global"))[:160],
+                "work_mode": WorkMode.REMOTE.value if is_remote else WorkMode.ONSITE.value,
+                "submission_deadline": None,
+                "skills": _extract_skills_from_text(f"{title} {desc}", tags),
+            }
+        )
+    return items
+
+
+async def seed_default_official_sources(db: AsyncSession) -> list[OpportunitySource]:
+    defaults = [
+        {
+            "name": "Remotive Public Remote Jobs & Internships",
+            "source_type": "remotive_api",
+            "base_url": "https://remotive.com",
+            "feed_url": "https://remotive.com/api/remote-jobs?limit=25",
+            "is_official": True,
+            "sync_interval_minutes": 180,
+        },
+        {
+            "name": "Arbeitnow Public Tech & Graduate Roles",
+            "source_type": "arbeitnow_api",
+            "base_url": "https://www.arbeitnow.com",
+            "feed_url": "https://www.arbeitnow.com/api/job-board-api",
+            "is_official": True,
+            "sync_interval_minutes": 180,
+        },
+    ]
+    existing = {
+        s.feed_url: s
+        for s in (await db.execute(select(OpportunitySource))).scalars().all()
+    }
+    created: list[OpportunitySource] = []
+    for item in defaults:
+        if item["feed_url"] not in existing:
+            src = OpportunitySource(**item, is_active=True, robots_checked=True)
+            db.add(src)
+            created.append(src)
+    if created:
+        await db.commit()
+    return created
 
 
 async def check_robots_allowed(target_url: str, user_agent: str = "DeadlineZeroBot/1.0") -> bool:
@@ -265,7 +395,11 @@ async def sync_opportunity_source(
             body = resp.text
 
         src_type = source.source_type.lower()
-        if src_type in {"rss", "atom", "xml"}:
+        if src_type == "remotive_api":
+            parsed = parse_remotive_api(body, source)
+        elif src_type == "arbeitnow_api":
+            parsed = parse_arbeitnow_api(body, source)
+        elif src_type in {"rss", "atom", "xml"}:
             parsed = parse_rss_or_atom(body, source)
         elif src_type in {"json", "json_feed", "api"}:
             parsed = parse_json_feed(body, source)
@@ -368,6 +502,15 @@ async def sync_opportunity_source(
         run.expired_count = expired_count
         run.status = "completed"
         run.finished_at = now
+        db.add(
+            SourceSyncLog(
+                source_id=source.id,
+                run_id=run.id,
+                level="info",
+                message=f"Synced {run.fetched_count} items (created {created}, updated {updated}, expired {expired_count}).",
+                payload={"fetched": run.fetched_count, "created": created, "updated": updated},
+            )
+        )
     except Exception as exc:  # noqa: BLE001
         logger.warning("Source sync failed for %s: %s", source.name, exc)
         source.last_synced_at = datetime.now(UTC)
@@ -376,6 +519,15 @@ async def sync_opportunity_source(
         run.status = "failed"
         run.error_message = str(exc)[:500]
         run.finished_at = datetime.now(UTC)
+        db.add(
+            SourceSyncLog(
+                source_id=source.id,
+                run_id=run.id,
+                level="error",
+                message=str(exc)[:500],
+                payload={},
+            )
+        )
 
     await db.commit()
     await db.refresh(run)
