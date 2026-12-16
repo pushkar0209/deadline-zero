@@ -10,6 +10,7 @@ from app.api.deps import require_admin
 from app.db.session import get_db_session
 from app.models.audit import AuditLog
 from app.models.integrations import OpportunityVerification, SourceSyncLog
+from app.models.pipeline_v2 import IngestionError, OpportunityChange, OpportunityDuplicate
 from app.models.radar import Opportunity, OpportunityStatus, OpportunityVerificationStatus
 from app.models.student_platform import (
     IngestionRun,
@@ -431,6 +432,107 @@ async def admin_verify_opportunity(
     )
     await db.commit()
     return {"id": str(opp.id), "verification_status": opp.verification_status}
+
+
+@router.get("/control-center")
+async def admin_control_center(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    sources = (await db.execute(select(OpportunitySource))).scalars().all()
+    active_sources = sum(1 for s in sources if s.is_active)
+    healthy_sources = sum(1 for s in sources if s.is_active and s.consecutive_failures == 0)
+    failed_sources = sum(1 for s in sources if s.consecutive_failures > 0)
+
+    pending_verification = int(
+        (
+            await db.execute(
+                select(func.count(Opportunity.id)).where(
+                    Opportunity.verification_status.in_(
+                        [
+                            OpportunityVerificationStatus.UNVERIFIED.value,
+                            OpportunityVerificationStatus.NEEDS_REVIEW.value,
+                        ]
+                    )
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
+    expired_count = int(
+        (
+            await db.execute(
+                select(func.count(Opportunity.id)).where(
+                    Opportunity.verification_status == OpportunityVerificationStatus.EXPIRED.value
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
+    duplicates_count = int((await db.execute(select(func.count(OpportunityDuplicate.id)))).scalar_one() or 0)
+    changes_count = int((await db.execute(select(func.count(OpportunityChange.id)))).scalar_one() or 0)
+    unresolved_errors = int(
+        (
+            await db.execute(
+                select(func.count(IngestionError.id)).where(IngestionError.resolved.is_(False))
+            )
+        ).scalar_one()
+        or 0
+    )
+    return {
+        "total_sources": len(sources),
+        "active_sources": active_sources,
+        "healthy_sources": healthy_sources,
+        "failed_sources": failed_sources,
+        "pending_verification": pending_verification,
+        "expired_opportunities": expired_count,
+        "duplicates_detected": duplicates_count,
+        "changes_recorded": changes_count,
+        "unresolved_errors": unresolved_errors,
+    }
+
+
+@router.get("/duplicates")
+async def admin_list_duplicates(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> list[dict]:
+    rows = (
+        await db.execute(select(OpportunityDuplicate).order_by(OpportunityDuplicate.created_at.desc()).limit(30))
+    ).scalars().all()
+    return [
+        {
+            "id": str(d.id),
+            "canonical_opportunity_id": str(d.canonical_opportunity_id),
+            "duplicate_title": d.duplicate_title,
+            "duplicate_url": d.duplicate_url,
+            "similarity_score": d.similarity_score,
+            "status": d.status,
+            "created_at": d.created_at.isoformat(),
+        }
+        for d in rows
+    ]
+
+
+@router.get("/errors")
+async def admin_list_ingestion_errors(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db_session),
+) -> list[dict]:
+    rows = (
+        await db.execute(select(IngestionError).order_by(IngestionError.created_at.desc()).limit(30))
+    ).scalars().all()
+    return [
+        {
+            "id": str(e.id),
+            "source_id": str(e.source_id),
+            "stage": e.stage,
+            "error_message": e.error_message,
+            "resolved": e.resolved,
+            "created_at": e.created_at.isoformat(),
+        }
+        for e in rows
+    ]
 
 
 @router.post("/sources", status_code=status.HTTP_201_CREATED)

@@ -2169,3 +2169,30 @@ export async function updateAutopilotRules(token: string, payload: AutopilotRule
 export async function runAutopilotNow(token: string): Promise<{ status: string; summary: string }> {
   return apiRequest("/student/autopilot/run", { method: "POST", token });
 }
+
+export interface AdminControlCenterData {
+  total_sources: number;
+  active_sources: number;
+  healthy_sources: number;
+  failed_sources: number;
+  pending_verification: number;
+  expired_opportunities: number;
+  duplicates_detected: number;
+  changes_recorded: number;
+  unresolved_errors: number;
+}
+
+export async function fetchAdminControlCenter(token: string): Promise<AdminControlCenterData> {
+  return apiRequest("/admin/control-center", { method: "GET", token });
+}
+
+export async function adminVerificationQueue(token: string): Promise<Array<{
+  id: string;
+  title: string;
+  issuing_authority: string;
+  category: string;
+  verification_status: string;
+  official_apply_url: string;
+}>> {
+  return apiRequest("/admin/verification-queue", { method: "GET", token });
+}

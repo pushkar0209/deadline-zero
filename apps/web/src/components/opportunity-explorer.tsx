@@ -10,6 +10,7 @@ import {
   fetchLiveOpportunityStats,
   fetchOpportunityCategories,
   fetchStudentProfile,
+  getApiBaseUrl,
   getStoredToken,
   OpportunityCategoryItem,
   setStoredToken,
@@ -94,7 +95,28 @@ export function OpportunityExplorer({
   useEffect(() => {
     loadFeed();
     const timer = window.setInterval(loadFeed, 60000);
-    return () => window.clearInterval(timer);
+    let es: EventSource | null = null;
+    if (typeof window !== "undefined" && typeof EventSource !== "undefined") {
+      try {
+        es = new EventSource(`${getApiBaseUrl()}/opportunities/stream`);
+        es.addEventListener("stats", (ev: MessageEvent) => {
+          const parsed = JSON.parse(ev.data) as { total_live: number; last_checked_at: string | null };
+          setTotalLive((prev) => {
+            if (prev !== null && parsed.total_live !== prev) {
+              loadFeed();
+            }
+            return parsed.total_live;
+          });
+          if (parsed.last_checked_at) setLiveUpdatedAt(parsed.last_checked_at);
+        });
+      } catch {
+        // Polling fallback stays active
+      }
+    }
+    return () => {
+      window.clearInterval(timer);
+      if (es) es.close();
+    };
   }, [loadFeed]);
 
   async function handleSaveToggle(opp: StudentOpportunityItem) {

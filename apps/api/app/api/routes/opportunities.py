@@ -1,12 +1,16 @@
+import asyncio
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.db.session import get_db_session
+from app.db.session import AsyncSessionLocal, get_db_session
+from app.models.pipeline_v2 import OpportunityChange, OpportunitySourceReference
 from app.models.radar import Opportunity, OpportunityStatus, OpportunityVerificationStatus
 from app.models.student import (
     AcademicProfile,
@@ -188,6 +192,75 @@ async def get_live_opportunity_stats(
         "total_live": sum(by_category.values()),
         "by_category": by_category,
         "last_checked_at": latest.isoformat() if latest else None,
+    }
+
+
+@router.get("/stream")
+async def stream_live_opportunities() -> StreamingResponse:
+    """Server-Sent Events endpoint emitting live opportunity count & freshness updates."""
+
+    async def event_generator():
+        last_signature = None
+        for _ in range(12):
+            async with AsyncSessionLocal() as db:
+                stats = await get_live_opportunity_stats(db)
+            sig = f"{stats['total_live']}:{stats['last_checked_at']}"
+            if sig != last_signature:
+                last_signature = sig
+                yield f"event: stats\ndata: {json.dumps(stats)}\n\n"
+            else:
+                yield "event: ping\ndata: {}\n\n"
+            await asyncio.sleep(15)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/{opportunity_id}/changes")
+async def get_opportunity_change_history(
+    opportunity_id: uuid.UUID,
+    _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    changes = (
+        await db.execute(
+            select(OpportunityChange)
+            .where(OpportunityChange.opportunity_id == opportunity_id)
+            .order_by(OpportunityChange.detected_at.desc())
+            .limit(20)
+        )
+    ).scalars().all()
+    refs = (
+        await db.execute(
+            select(OpportunitySourceReference).where(
+                OpportunitySourceReference.opportunity_id == opportunity_id
+            )
+        )
+    ).scalars().all()
+    return {
+        "changes": [
+            {
+                "id": str(c.id),
+                "changed_fields": c.changed_fields,
+                "previous_values": c.previous_values,
+                "new_values": c.new_values,
+                "change_summary": c.change_summary,
+                "detected_at": c.detected_at.isoformat(),
+            }
+            for c in changes
+        ],
+        "source_references": [
+            {
+                "source_id": str(r.source_id),
+                "external_id": r.external_id,
+                "source_url": r.source_url,
+                "last_seen_at": r.last_seen_at.isoformat(),
+            }
+            for r in refs
+        ],
     }
 
 

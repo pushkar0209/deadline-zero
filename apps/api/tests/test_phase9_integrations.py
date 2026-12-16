@@ -6,6 +6,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.core.config import settings
+from app.db.session import engine
 from app.main import app
 from app.models.student_platform import OpportunitySource
 from app.services.opportunity_ingestion import (
@@ -71,6 +72,7 @@ async def test_admin_bootstrap_ingestion_sync_and_llm_integration(monkeypatch):
     run_tag = uuid.uuid4().hex[:8]
     admin_email = f"admin_phase9_{run_tag}@example.com"
     monkeypatch.setattr(settings, "admin_emails", [admin_email])
+    await engine.dispose()
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         reg = await client.post(
@@ -105,20 +107,20 @@ async def test_admin_bootstrap_ingestion_sync_and_llm_integration(monkeypatch):
           "items": [
             {{
               "id": "feed-active-{run_tag}",
-              "title": "Backend Systems Intern",
+              "title": "Backend Systems Intern {run_tag}",
               "organization": "FinStack India",
               "category": "internships",
-              "url": "/jobs/backend-intern",
+              "url": "/jobs/backend-intern-{run_tag}",
               "work_mode": "hybrid",
               "deadline": "{future_deadline}",
               "skills": ["Python", "FastAPI"]
             }},
             {{
               "id": "feed-expired-{run_tag}",
-              "title": "Closed Hackathon 2025",
+              "title": "Closed Hackathon 2025 {run_tag}",
               "organization": "OldTech",
               "category": "hackathons",
-              "url": "/hackathons/old",
+              "url": "/hackathons/old-{run_tag}",
               "deadline": "{past_deadline}"
             }}
           ]

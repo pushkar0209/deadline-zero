@@ -52,6 +52,13 @@ from app.models.organization import (
     OrganizationMember,
     OrganizationRole,
 )
+from app.models.pipeline_v2 import (
+    IngestionError,
+    OpportunityChange,
+    OpportunityDuplicate,
+    OpportunityRawRecord,
+    OpportunitySourceReference,
+)
 from app.models.radar import (
     Corrigendum,
     Opportunity,
@@ -134,6 +141,7 @@ __all__ = [
     "GitHubRepository",
     "GitHubSkillEvidence",
     "GoogleConnection",
+    "IngestionError",
     "IngestionRun",
     "Institution",
     "InstitutionDepartment",
@@ -147,11 +155,15 @@ __all__ = [
     "NotificationType",
     "Opportunity",
     "OpportunityCategory",
+    "OpportunityChange",
     "OpportunityDocument",
+    "OpportunityDuplicate",
     "OpportunityEligibility",
     "OpportunityMatch",
+    "OpportunityRawRecord",
     "OpportunitySkill",
     "OpportunitySource",
+    "OpportunitySourceReference",
     "OpportunityStatus",
     "OpportunityVerification",
     "OpportunityVerificationStatus",

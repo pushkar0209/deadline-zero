@@ -6,15 +6,20 @@ import { StudentShell } from "@/components/student-shell";
 import {
   AdminAnalyticsData,
   adminBootstrapDefaultSources,
+  AdminControlCenterData,
   adminCreateOpportunity,
   adminCreateSource,
   adminExpireOpportunities,
   adminListIngestionRuns,
   adminListSources,
   adminSyncSource,
+  adminToggleSource,
   adminUpdateOpportunityStatus,
+  adminVerificationQueue,
+  adminVerifyOpportunity,
   discoverStudentOpportunities,
   fetchAdminAnalytics,
+  fetchAdminControlCenter,
   fetchStudentProfile,
   getStoredToken,
   IngestionRunItem,
@@ -28,6 +33,8 @@ export default function AdminDashboardPage() {
   const [userName, setUserName] = useState("Admin");
   const [userRole, setUserRole] = useState("student");
   const [analytics, setAnalytics] = useState<AdminAnalyticsData | null>(null);
+  const [controlCenter, setControlCenter] = useState<AdminControlCenterData | null>(null);
+  const [queue, setQueue] = useState<Array<{ id: string; title: string; issuing_authority: string; category: string; verification_status: string }>>([]);
   const [opps, setOpps] = useState<StudentOpportunityItem[]>([]);
   const [sources, setSources] = useState<OpportunitySourceItem[]>([]);
   const [runs, setRuns] = useState<IngestionRunItem[]>([]);
@@ -69,6 +76,8 @@ export default function AdminDashboardPage() {
       .catch(() => {});
     adminListSources(token).then(setSources).catch(() => {});
     adminListIngestionRuns(token).then(setRuns).catch(() => {});
+    fetchAdminControlCenter(token).then(setControlCenter).catch(() => {});
+    adminVerificationQueue(token).then(setQueue).catch(() => {});
   }, [router]);
 
   async function handleAddOpportunity(e: React.FormEvent) {
@@ -316,33 +325,101 @@ export default function AdminDashboardPage() {
             <div key={s.id} className="stat-card flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
                 <strong>{s.name}</strong> · {s.source_type} ·{" "}
-                <span className="text-[var(--muted)]">{s.feed_url || s.base_url}</span>
+                <span className={s.is_active ? "text-emerald-600 font-semibold" : "text-amber-600 font-semibold"}>
+                  {s.is_active ? "Active" : "Paused"}
+                </span>{" "}
+                · <span className="text-[var(--muted)]">{s.feed_url || s.base_url}</span>
                 {s.last_sync_status && (
                   <div className="text-[11px] text-[var(--muted)] mt-0.5">
                     Last sync: {s.last_sync_status} {s.last_error ? `(${s.last_error})` : ""}
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                className="outline-button"
-                onClick={async () => {
-                  const token = getStoredToken();
-                  if (!token) return;
-                  const run = await adminSyncSource(token, s.id);
-                  setNotice(
-                    `Sync ${run.status}: fetched ${run.fetched_count}, created ${run.created_count}, updated ${run.updated_count}.`,
-                  );
-                  setSources(await adminListSources(token));
-                  setRuns(await adminListIngestionRuns(token));
-                  setOpps(await discoverStudentOpportunities(token, { include_expired: true, limit: 50 }));
-                }}
-              >
-                Sync Now
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="outline-button"
+                  onClick={async () => {
+                    const token = getStoredToken();
+                    if (!token) return;
+                    await adminToggleSource(token, s.id);
+                    setSources(await adminListSources(token));
+                  }}
+                >
+                  {s.is_active ? "Pause" : "Enable"}
+                </button>
+                <button
+                  type="button"
+                  className="outline-button"
+                  onClick={async () => {
+                    const token = getStoredToken();
+                    if (!token) return;
+                    const run = await adminSyncSource(token, s.id);
+                    setNotice(
+                      `Sync ${run.status}: fetched ${run.fetched_count}, created ${run.created_count}, updated ${run.updated_count}.`,
+                    );
+                    setSources(await adminListSources(token));
+                    setRuns(await adminListIngestionRuns(token));
+                    setOpps(await discoverStudentOpportunities(token, { include_expired: true, limit: 50 }));
+                  }}
+                >
+                  Sync Now
+                </button>
+              </div>
             </div>
           ))}
         </div>
+
+        {controlCenter && (
+          <div className="stat-card space-y-2 text-xs">
+            <h3 className="font-bold">Opportunity Data Control Center</h3>
+            <div className="grid gap-2 sm:grid-cols-4">
+              <div>Sources: <strong>{controlCenter.active_sources}/{controlCenter.total_sources}</strong> active</div>
+              <div>Healthy: <strong>{controlCenter.healthy_sources}</strong> · Failed: <strong>{controlCenter.failed_sources}</strong></div>
+              <div>Duplicates Merged: <strong>{controlCenter.duplicates_detected}</strong> · Changes: <strong>{controlCenter.changes_recorded}</strong></div>
+              <div>Pending Review: <strong>{controlCenter.pending_verification}</strong> · Errors: <strong>{controlCenter.unresolved_errors}</strong></div>
+            </div>
+          </div>
+        )}
+
+        {queue.length > 0 && (
+          <div className="stat-card space-y-2 text-xs">
+            <h3 className="font-bold">Verification Queue ({queue.length})</h3>
+            {queue.map((item) => (
+              <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
+                <span>
+                  <strong>{item.title}</strong> · {item.issuing_authority} ({item.verification_status})
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="primary-button h-7 text-[11px]"
+                    onClick={async () => {
+                      const token = getStoredToken();
+                      if (!token) return;
+                      await adminVerifyOpportunity(token, item.id, "verified");
+                      setQueue(await adminVerificationQueue(token));
+                    }}
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    className="outline-button h-7 text-[11px]"
+                    onClick={async () => {
+                      const token = getStoredToken();
+                      if (!token) return;
+                      await adminVerifyOpportunity(token, item.id, "removed");
+                      setQueue(await adminVerificationQueue(token));
+                    }}
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {runs.length > 0 && (
           <div className="stat-card space-y-2 text-xs">

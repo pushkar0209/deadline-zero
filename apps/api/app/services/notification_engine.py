@@ -78,6 +78,7 @@ async def dispatch_smart_notification(
             Notification(
                 user_id=user.id,
                 opportunity_id=opportunity_id,
+                notification_type=notification_type,
                 channel="in_app",
                 title=title,
                 message=message,
